@@ -276,6 +276,8 @@
 
     let rawData = [];
     let propertyGroups = {};
+    let activeDetailProp = null;
+    let activeDetailFilter = 'ALL';
     let isProcessingScan = false;
     let lastMatchedTowVehicle = null;
 
@@ -312,6 +314,8 @@
     });
 
     document.getElementById('refreshBtn').addEventListener('click', () => {
+        activeDetailProp = null;
+        activeDetailFilter = 'ALL';
         localStorage.removeItem('towed_blacklist');
         localStorage.removeItem('cached_run_data');
         document.getElementById('runContainer').innerHTML = "<div class='empty-msg'>REFRESHING...</div>";
@@ -486,7 +490,11 @@
             });
         });
 
-        renderSummaryView();
+        if (activeDetailProp && propertyGroups[activeDetailProp]) {
+            renderDetailView(activeDetailProp, activeDetailFilter);
+        } else {
+            renderSummaryView();
+        }
     }
 
     function formatCleanDisplayTime(rawStr) {
@@ -496,6 +504,8 @@
     }
 
     function renderSummaryView() {
+        activeDetailProp = null;
+        activeDetailFilter = 'ALL';
         const sortedProps = Object.keys(propertyGroups).sort((a, b) => {
             const redA = propertyGroups[a].filter(c => c.status === "READY" || c.status === "CHECK").length;
             const redB = propertyGroups[b].filter(c => c.status === "READY" || c.status === "CHECK").length;
@@ -544,6 +554,8 @@
     }
 
     function renderDetailView(prop, filterStatus) {
+        activeDetailProp = prop;
+        activeDetailFilter = filterStatus || 'ALL';
         const container = document.getElementById('runContainer');
         container.innerHTML = "";
 
