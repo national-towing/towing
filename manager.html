@@ -7,12 +7,12 @@
 
     <title>Nat Tow</title>
     <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Nat Tow">
 
-    <link rel="apple-touch-icon" href="LOGO.png?v=3">
-    <link rel="icon" type="image/png" href="LOGO.png?v=3">
-    <link rel="manifest" href="manifest-manager.json?v=3">
+    <link rel="apple-touch-icon" href="LOGO.png?v=4">
+    <link rel="icon" type="image/png" href="LOGO.png?v=4">
 
     <style>
         :root {
@@ -46,19 +46,9 @@
         .brand-top {
             display: flex;
             align-items: center;
-            justify-content: center;
+            justify-content: space-between;
+            width: 100%;
             gap: 16px;
-        }
-        .brand-logo {
-            width: 64px;
-            height: 64px;
-            border-radius: 12px;
-            object-fit: contain;
-            background: #ffffff;
-            padding: 4px;
-            border: 2px solid #555;
-            flex-shrink: 0;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
         }
         .brand-titles {
             display: flex;
@@ -83,6 +73,17 @@
             text-transform: uppercase;
             margin-top: 4px;
         }
+        .brand-logo {
+            width: 64px;
+            height: 64px;
+            border-radius: 12px;
+            object-fit: contain;
+            background: #ffffff;
+            padding: 4px;
+            border: 2px solid #555;
+            flex-shrink: 0;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        }
         .header-call-bar {
             margin-top: 12px;
             padding-top: 10px;
@@ -93,9 +94,10 @@
             display: inline-block;
             color: var(--accent-gold);
             text-decoration: none;
-            font-size: 14px;
+            font-size: 24px;
             font-weight: 900;
-            letter-spacing: 0.8px;
+            letter-spacing: 1.5px;
+            line-height: 1.1;
         }
         .header-call-link:active {
             opacity: 0.75;
@@ -178,17 +180,17 @@
 
 <div class="brand-header">
     <div class="brand-top">
-        <img src="LOGO.png" alt="National Towing Logo" class="brand-logo">
         <div class="brand-titles">
             <h1 class="brand-title">National Towing</h1>
             <span class="brand-subtitle">Manager Portal</span>
         </div>
+        <img src="LOGO.png" alt="National Towing Logo" class="brand-logo">
     </div>
     <div class="header-call-bar">
-        <a href="tel:0450605370" class="header-call-link">📞 0450 605 370</a>
+        <a href="tel:0450605370" class="header-call-link">0450 605 370</a>
     </div>
 </div>
-    
+
 <div class="loading-screen" id="loadingMsg">VERIFYING AUTHORISATION...</div>
 <div class="auth-banner" id="authBanner"></div>
 
@@ -299,8 +301,14 @@
 
     async function authenticateUser() {
         const urlParams = new URLSearchParams(window.location.search);
-        const authKey = urlParams.get('phone') || urlParams.get('user') || urlParams.get('auth');
+        let authKey = urlParams.get('phone') || urlParams.get('user') || urlParams.get('auth');
         
+        if (authKey) {
+            try { localStorage.setItem('mgr_auth_phone', authKey.trim()); } catch(e) {}
+        } else {
+            try { authKey = localStorage.getItem('mgr_auth_phone') || ""; } catch(e) {}
+        }
+
         if (!authKey) {
             document.getElementById('loadingMsg').innerText = "ACCESS DENIED: NO AUTH LINK.";
             return;
@@ -536,4 +544,112 @@
             try {
                 const res = await fetch(GOOGLE_SCRIPT_URL, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(item)
+                });
+                const data = await res.json();
+                if (data && data.status === "SUCCESS") {
+                    removeManagerOffline(item.id);
+                }
+            } catch(err) {
+                break;
+            }
+        }
+        isSyncingQueue = false;
+    }
+
+    // --- SUBMISSION DISPATCH ---
+    function submitTowRequest() {
+        if (isSubmitting) return;
+
+        const rego = document.getElementById('towRego').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (!rego || !capturedPhoto) {
+            document.getElementById('status').innerText = "⚠️ PLEASE ENTER REGO AND ATTACH PHOTO";
+            document.getElementById('status').style.color = "var(--accent-gold)";
+            return;
+        }
+
+        isSubmitting = true;
+        document.getElementById('submitTowBtn').disabled = true;
+
+        const reasonSelect = document.getElementById('towReason').value;
+        const reason = reasonSelect === 'OTHER'
+            ? (document.getElementById('towReasonOther').value.trim() || 'OTHER')
+            : reasonSelect;
+
+        const payload = {
+            id: 'MGR_TOW_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+            action: 'log_mark',
+            isManagerRequest: true,
+            authorizer: activeAuth ? activeAuth.user : "Manager",
+            authorizerPhone: activeAuth ? (activeAuth.phone || "") : "",
+            property: document.getElementById('propertySelect').value,
+            rego: rego,
+            reason: reason,
+            bay: document.getElementById('towBay').value.trim(),
+            photoBytes: capturedPhoto,
+            timestamp: new Date().toISOString()
+        };
+
+        showSuccess("TOW");
+
+        if (navigator.onLine) {
+            fetch(GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(payload)
+            }).then(res => res.json())
+              .then(data => {
+                  if (!data || data.status !== "SUCCESS") {
+                      queueManagerOffline(payload);
+                  }
+              }).catch(() => queueManagerOffline(payload));
+        } else {
+            queueManagerOffline(payload);
+        }
+    }
+
+    function submitVisitorPass() {
+        if (isSubmitting) return;
+
+        const rego = document.getElementById('passRego').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (!rego) {
+            document.getElementById('status').innerText = "⚠️ PLEASE ENTER VEHICLE REGO";
+            document.getElementById('status').style.color = "var(--accent-gold)";
+            return;
+        }
+
+        isSubmitting = true;
+        document.getElementById('submitPassBtn').disabled = true;
+
+        const payload = {
+            id: 'MGR_PASS_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+            action: 'issue_pass',
+            property: document.getElementById('propertySelect').value,
+            rego: rego,
+            startDate: document.getElementById('passDate').value,
+            duration: document.getElementById('passDuration').value,
+            notes: "Authorised by " + (activeAuth ? activeAuth.user : "Manager"),
+            timestamp: new Date().toISOString()
+        };
+
+        showSuccess("PASS");
+
+        if (navigator.onLine) {
+            fetch(GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(payload)
+            }).then(res => res.json())
+              .then(data => {
+                  if (!data || data.status !== "SUCCESS") {
+                      queueManagerOffline(payload);
+                  }
+              }).catch(() => queueManagerOffline(payload));
+        } else {
+            queueManagerOffline(payload);
+        }
+    }
+</script>
+</body>
+</html>
