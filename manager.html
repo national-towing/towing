@@ -125,10 +125,16 @@
 
         .btn-pass { background: var(--accent-pass); }
 
+        .support-footer {
+            width: 100%; max-width: 440px; text-align: center; font-size: 12px;
+            color: var(--text-muted); margin-top: 4px; padding-bottom: 18px; line-height: 1.6;
+        }
+        .support-footer a { color: #ccc; text-decoration: none; font-weight: 800; }
+
         .cam-modal { display: none; position: fixed; inset: 0; background: #000; z-index: 9999; flex-direction: column; }
         .cam-header { height: 60px; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; position: absolute; top: 0; width: 100%; z-index: 10; }
         .cam-view { flex: 1; width: 100%; height: 100%; object-fit: cover; }
-        .cam-snap { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); width: 80px; height: 80px; background: var(--accent-tow); border: 4px solid #fff; border-radius: 50%; z-index: 20; }
+        .cam-snap { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); width: 80px; height: 80px; background: var(--accent-tow); border: 4px solid #fff; border-radius: 50%; z-index: 20; cursor: pointer; }
 
         #status { text-align: center; font-weight: 900; font-size: 14px; margin-top: 12px; color: var(--accent-gold); min-height: 20px; }
         .loading-screen { text-align: center; color: var(--text-muted); font-weight: 800; margin-top: 40px; font-size: 18px; }
@@ -172,7 +178,7 @@
     <!-- TOW SECTION -->
     <div id="towSection">
         <label>VEHICLE REGISTRATION</label>
-        <input type="text" id="towRego" placeholder="REGO" style="color:var(--accent-tow); text-transform:uppercase;">
+        <input type="text" id="towRego" placeholder="REGO" autocomplete="off" autocapitalize="characters" style="color:var(--accent-tow); text-transform:uppercase;">
         
         <label>REASON FOR TOWING</label>
         <select id="towReason" onchange="checkReasonOther(this)">
@@ -196,7 +202,7 @@
     <!-- PASS SECTION -->
     <div id="passSection" style="display:none;">
         <label>VEHICLE REGISTRATION</label>
-        <input type="text" id="passRego" placeholder="REGO" style="color:var(--accent-pass); text-transform:uppercase;">
+        <input type="text" id="passRego" placeholder="REGO" autocomplete="off" autocapitalize="characters" style="color:var(--accent-pass); text-transform:uppercase;">
         
         <div style="display:flex; gap:10px;">
             <div style="flex:1;">
@@ -219,6 +225,10 @@
     </div>
 
     <div id="status"></div>
+</div>
+
+<div class="support-footer" id="supportFooter" style="display:none;">
+    Operations: <a href="tel:0450605370">0450 605 370</a> &nbsp;|&nbsp; Portal Support: <a href="sms:0410443904">0410 443 904</a>
 </div>
 
 <!-- CAMERA MODAL -->
@@ -246,8 +256,16 @@
     let videoStream = null;
     let isSubmitting = false;
 
+    function setLocalTodayDate() {
+        const now = new Date();
+        const yyyy = now.getFullYear();
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const dd = String(now.getDate()).padStart(2, '0');
+        document.getElementById('passDate').value = `${yyyy}-${mm}-${dd}`;
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
-        document.getElementById('passDate').valueAsDate = new Date();
+        setLocalTodayDate();
         authenticateUser();
         window.addEventListener('online', syncManagerOfflineQueue);
         syncManagerOfflineQueue();
@@ -272,6 +290,7 @@
                 document.getElementById('authBanner').innerText = "Authorised: " + (data.user || "Manager");
                 document.getElementById('authBanner').style.display = 'block';
                 document.getElementById('mainCard').style.display = 'block';
+                document.getElementById('supportFooter').style.display = 'block';
                 
                 populateProperties(data.properties);
             } else {
@@ -433,7 +452,6 @@
     function dismissSuccessOverlay() {
         document.getElementById('successOverlay').style.display = 'none';
         
-        // Reset inputs cleanly without reloading the page
         document.getElementById('towRego').value = "";
         document.getElementById('towBay').value = "";
         document.getElementById('towReason').selectedIndex = 0;
@@ -449,30 +467,41 @@
         document.getElementById('openCamBtn').style.borderStyle = "dashed";
         
         document.getElementById('passRego').value = "";
+        setLocalTodayDate();
+        document.getElementById('passDuration').selectedIndex = 0;
         document.getElementById('status').innerText = "";
+
         isSubmitting = false;
         document.getElementById('submitTowBtn').disabled = false;
+        document.getElementById('submitPassBtn').disabled = false;
     }
 
     // --- OFFLINE QUEUE (NETWORK-FAILURE BACKUP ONLY) ---
     function queueManagerOffline(payload) {
-        let queue = JSON.parse(localStorage.getItem('mgr_offline_queue') || '[]');
-        if (!queue.some(item => item.id === payload.id)) {
-            queue.push(payload);
-            localStorage.setItem('mgr_offline_queue', JSON.stringify(queue));
-        }
+        try {
+            let queue = JSON.parse(localStorage.getItem('mgr_offline_queue') || '[]');
+            if (!queue.some(item => item.id === payload.id)) {
+                queue.push(payload);
+                localStorage.setItem('mgr_offline_queue', JSON.stringify(queue));
+            }
+        } catch(e) {}
     }
 
     function removeManagerOffline(id) {
-        let queue = JSON.parse(localStorage.getItem('mgr_offline_queue') || '[]');
-        queue = queue.filter(item => item.id !== id);
-        localStorage.setItem('mgr_offline_queue', JSON.stringify(queue));
+        try {
+            let queue = JSON.parse(localStorage.getItem('mgr_offline_queue') || '[]');
+            queue = queue.filter(item => item.id !== id);
+            localStorage.setItem('mgr_offline_queue', JSON.stringify(queue));
+        } catch(e) {}
     }
 
     let isSyncingQueue = false;
     async function syncManagerOfflineQueue() {
         if (isSyncingQueue || !navigator.onLine) return;
-        let queue = JSON.parse(localStorage.getItem('mgr_offline_queue') || '[]');
+        let queue = [];
+        try {
+            queue = JSON.parse(localStorage.getItem('mgr_offline_queue') || '[]');
+        } catch(e) { return; }
         if (queue.length === 0) return;
 
         isSyncingQueue = true;
@@ -499,9 +528,10 @@
     function submitTowRequest() {
         if (isSubmitting) return;
 
-        const rego = document.getElementById('towRego').value.trim().toUpperCase();
+        const rego = document.getElementById('towRego').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
         if (!rego || !capturedPhoto) {
             document.getElementById('status').innerText = "⚠️ PLEASE ENTER REGO AND ATTACH PHOTO";
+            document.getElementById('status').style.color = "var(--accent-gold)";
             return;
         }
 
@@ -527,10 +557,8 @@
             timestamp: new Date().toISOString()
         };
 
-        // 1. Show success overlay instantly
         showSuccess("TOW");
 
-        // 2. Direct background upload; only queue if offline or network drops
         if (navigator.onLine) {
             fetch(GOOGLE_SCRIPT_URL, {
                 method: 'POST',
@@ -538,7 +566,7 @@
                 body: JSON.stringify(payload)
             }).then(res => res.json())
               .then(data => {
-                  if (data && data.status !== "SUCCESS") {
+                  if (!data || data.status !== "SUCCESS") {
                       queueManagerOffline(payload);
                   }
               }).catch(() => queueManagerOffline(payload));
@@ -548,11 +576,17 @@
     }
 
     function submitVisitorPass() {
-        const rego = document.getElementById('passRego').value.trim().toUpperCase();
+        if (isSubmitting) return;
+
+        const rego = document.getElementById('passRego').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
         if (!rego) {
             document.getElementById('status').innerText = "⚠️ PLEASE ENTER VEHICLE REGO";
+            document.getElementById('status').style.color = "var(--accent-gold)";
             return;
         }
+
+        isSubmitting = true;
+        document.getElementById('submitPassBtn').disabled = true;
 
         const payload = {
             id: 'MGR_PASS_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
@@ -572,7 +606,12 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                 body: JSON.stringify(payload)
-            }).catch(() => queueManagerOffline(payload));
+            }).then(res => res.json())
+              .then(data => {
+                  if (!data || data.status !== "SUCCESS") {
+                      queueManagerOffline(payload);
+                  }
+              }).catch(() => queueManagerOffline(payload));
         } else {
             queueManagerOffline(payload);
         }
