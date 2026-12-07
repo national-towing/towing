@@ -8,8 +8,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>ADMIN</title>
     
-    <link rel="apple-touch-icon" href="icon-mark.png?v=1004">
-    <link rel="icon" type="image/png" href="icon-mark.png?v=1004">
+    <link rel="apple-touch-icon" href="icon-mark.png?v=1005">
+    <link rel="icon" type="image/png" href="icon-mark.png?v=1005">
 
     <style>
         :root {
@@ -106,15 +106,25 @@
         .btn-close { background: none; border: none; font-size: 24px; color: #aaa; cursor: pointer; line-height: 1; }
         .modal-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px; display: flex; flex-direction: column; gap: 12px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
         
-        .f-field { display: flex; flex-direction: column; gap: 4px; }
+        .f-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
         .f-label { font-size: 11px; font-weight: 900; color: #888; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .f-label.req-lbl { color: #ffab00; }
         .f-label.req-lbl.valid-lbl { color: #00e676; }
         .f-input { width: 100%; height: 44px; background: #242424; border: 1px solid #444; border-radius: 8px; padding: 0 12px; color: #fff; font-size: 15px; font-weight: 700; outline: none; transition: border-color 0.15s, box-shadow 0.15s; }
+        .f-input::placeholder { color: #777; font-weight: 600; }
         .f-input:focus { border-color: var(--c-admin); }
         .f-input.field-missing { border: 2px solid #ffab00; background: #262116; }
         .f-input.field-valid { border: 1.5px solid #00e676; background: #1b261f; }
         .f-rego { font-family: monospace; font-size: 20px; text-transform: uppercase; }
+
+        /* Native Mobile Calendar Date Picker Styling */
+        .f-date { color-scheme: dark; -webkit-appearance: none; appearance: none; display: flex; align-items: center; font-size: 14px; padding: 0 10px; }
+        .f-date::-webkit-date-and-time-value { text-align: left; margin: 0; }
+        .date-empty-wrap { position: relative; width: 100%; }
+        .date-empty-hint { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #777; font-size: 14px; font-weight: 600; pointer-events: none; }
+        .f-date.is-empty::-webkit-datetime-edit { color: transparent; }
+        .f-date:focus.is-empty::-webkit-datetime-edit { color: #fff; }
+        .f-date:focus + .date-empty-hint { display: none; }
 
         .modal-footer { padding: 16px; background: #1e1e1e; border-top: 1px solid #333; display: flex; gap: 8px; flex-shrink: 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
         .btn-cancel-modal { flex: 1; height: 48px; background: #333; border: none; color: #fff; font-weight: 900; border-radius: 8px; cursor: pointer; text-transform: uppercase; }
@@ -216,27 +226,25 @@
         <div class="tc-row-2">
             <div class="f-field">
                 <label class="f-label">Effective Date</label>
-                <input type="text" id="tcEffectiveDate" class="f-input" placeholder="DD/MM/YYYY">
+                <input type="date" id="tcEffectiveDate" class="f-input f-date" onchange="validateTowConsent()">
             </div>
             <div class="f-field">
                 <label class="f-label">Expiry Date</label>
-                <input type="text" id="tcExpiryDate" class="f-input" placeholder="Blank / Open Ended">
+                <div class="date-empty-wrap">
+                    <input type="date" id="tcExpiryDate" class="f-input f-date is-empty" onchange="syncDateEmptyState(this)" oninput="syncDateEmptyState(this)">
+                    <span class="date-empty-hint" id="hintExpiryDate">Open Ended</span>
+                </div>
             </div>
         </div>
 
         <div class="f-field">
-            <label class="f-label req-lbl" id="lblOwnerEntity">Private Property Owner / Occupier *</label>
-            <input type="text" id="tcOwnerEntity" class="f-input field-missing" placeholder="e.g. Body Corporate for ... / Company Pty Ltd" oninput="validateTowConsent()">
+            <label class="f-label req-lbl" id="lblComplexName">Property Name *</label>
+            <input type="text" id="tcComplexName" class="f-input field-missing" placeholder="Complex / Company Name" oninput="validateTowConsent()">
         </div>
 
         <div class="f-field">
             <label class="f-label req-lbl" id="lblPropAddress">Private Property Address Consent Applies *</label>
             <input type="text" id="tcPropAddress" class="f-input field-missing" placeholder="e.g. 33 George Street, Southport QLD 4215" oninput="validateTowConsent()">
-        </div>
-
-        <div class="f-field">
-            <label class="f-label">Business / Residential Complex Name(s)</label>
-            <input type="text" id="tcComplexName" class="f-input" placeholder="e.g. Southport Central / Complex Name">
         </div>
 
         <div class="tc-section-hdr">Declaration & Signature</div>
@@ -341,12 +349,28 @@
         owner: { canvas: null, ctx: null, drawing: false, hasInk: false, locked: false }
     };
 
+    function getTodayISO() {
+        const now = new Date();
+        const yyyy = now.getFullYear();
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const dd = String(now.getDate()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}`;
+    }
+
     function getTodayAU() {
         const now = new Date();
         const dd = String(now.getDate()).padStart(2, '0');
         const mm = String(now.getMonth() + 1).padStart(2, '0');
         const yyyy = now.getFullYear();
         return `${dd}/${mm}/${yyyy}`;
+    }
+
+    function syncDateEmptyState(el) {
+        if (!el) return;
+        const empty = !el.value;
+        el.classList.toggle('is-empty', empty);
+        const hint = document.getElementById('hintExpiryDate');
+        if (hint) hint.style.display = empty ? 'block' : 'none';
     }
 
     window.addEventListener('load', () => {
@@ -427,12 +451,13 @@
 
     /* ==================== TOW CONSENT CONTROLLER ==================== */
     function initTowConsentDefaults() {
-        const todayStr = getTodayAU();
-        document.getElementById('tcEffectiveDate').value = todayStr;
-        document.getElementById('tcExpiryDate').value = "";
-        document.getElementById('tcOwnerEntity').value = "";
-        document.getElementById('tcPropAddress').value = "";
+        document.getElementById('tcEffectiveDate').value = getTodayISO();
+        const expEl = document.getElementById('tcExpiryDate');
+        expEl.value = "";
+        syncDateEmptyState(expEl);
+
         document.getElementById('tcComplexName').value = "";
+        document.getElementById('tcPropAddress').value = "";
         document.getElementById('tcOwnerRepName').value = "";
         document.getElementById('tcOwnerPhone').value = "";
 
@@ -442,8 +467,13 @@
     }
 
     function validateTowConsent() {
+        const effEl = document.getElementById('tcEffectiveDate');
+        if (effEl && !effEl.value) {
+            effEl.value = getTodayISO();
+        }
+
         const reqPairs = [
-            { inp: 'tcOwnerEntity',  lbl: 'lblOwnerEntity' },
+            { inp: 'tcComplexName',  lbl: 'lblComplexName' },
             { inp: 'tcPropAddress',  lbl: 'lblPropAddress' },
             { inp: 'tcOwnerRepName', lbl: 'lblOwnerRepName' },
             { inp: 'tcOwnerPhone',   lbl: 'lblOwnerPhone' }
@@ -591,12 +621,12 @@
     }
 
     async function submitTowConsentForm() {
-        const ownerEntity = document.getElementById('tcOwnerEntity').value.trim();
+        const propName = document.getElementById('tcComplexName').value.trim();
         const propAddress = document.getElementById('tcPropAddress').value.trim();
         const ownerRepName = document.getElementById('tcOwnerRepName').value.trim();
         const ownerPhone = document.getElementById('tcOwnerPhone').value.trim();
 
-        if (!ownerEntity || !propAddress || !ownerRepName || !ownerPhone) {
+        if (!propName || !propAddress || !ownerRepName || !ownerPhone) {
             alert("Please complete all highlighted mandatory fields.");
             return;
         }
@@ -607,19 +637,20 @@
 
         const btn = document.getElementById('btnSubmitTowCon');
         btn.disabled = true;
-        btn.innerText = "GENERATING PDF & SENDING...";
+        btn.innerText = "GENERATING PDF & SAVING PROPERTY...";
 
         const signedDate = getTodayAU();
 
         const payload = {
             action: "submit_tow_consent",
-            effectiveDate: document.getElementById('tcEffectiveDate').value.trim() || signedDate,
-            expiryDate: document.getElementById('tcExpiryDate').value.trim(),
+            effectiveDate: document.getElementById('tcEffectiveDate').value || getTodayISO(),
+            expiryDate: document.getElementById('tcExpiryDate').value || "",
             accredNumber: "900 522 056",
             accredHolder: "National Carparking and Towing Solutions",
-            ownerEntity: ownerEntity,
+            propertyName: propName,
+            ownerEntity: propName,
+            complexName: propName,
             propAddress: propAddress,
-            complexName: document.getElementById('tcComplexName').value.trim(),
             operatorName: "Brian Marhaba, Director",
             operatorDate: signedDate,
             ownerRepName: ownerRepName,
@@ -636,7 +667,11 @@
             });
             const result = await res.json();
             if (result.status === "SUCCESS") {
-                alert("Tow Consent PDF Generated!\n• Saved to Drive\n• Emailed to info@nationaltowing.com.au\n• SMS sent to " + ownerPhone);
+                // Immediately refresh property list & counts so PROP tab and TOW dropdown reflect the new property
+                loadPropertiesData(true);
+                loadPropertiesDropdown();
+
+                alert("Tow Consent Complete!\n• Filed in Drive (Current Tow Consents)\n• Added to Properties Log (Available in TOW App)\n• Emailed to info@nationaltowing.com.au\n• SMS sent to " + ownerPhone);
                 if (result.pdfUrl) {
                     window.open(result.pdfUrl, '_blank');
                 }
