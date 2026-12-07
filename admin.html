@@ -8,8 +8,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>ADMIN</title>
     
-    <link rel="apple-touch-icon" href="icon-mark.png?v=1006">
-    <link rel="icon" type="image/png" href="icon-mark.png?v=1006">
+    <link rel="apple-touch-icon" href="icon-mark.png?v=1007">
+    <link rel="icon" type="image/png" href="icon-mark.png?v=1007">
 
     <style>
         :root {
@@ -117,12 +117,14 @@
         .f-input.field-valid { border: 1.5px solid #00e676; background: #1b261f; }
         .f-rego { font-family: monospace; font-size: 20px; text-transform: uppercase; }
 
-        /* Effective Date Picker Overlay (Displays DD/MM/YYYY, opens native mobile calendar picker on tap) */
-        .date-picker-box { position: relative; width: 100%; height: 44px; background: #242424; border: 1px solid #444; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; }
+        /* Calendar Date Picker Overlay (Effective & Expiry Dates) */
+        .date-picker-box { position: relative; width: 100%; height: 44px; background: #242424; border: 1px solid #444; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px 0 12px; }
         .date-picker-box:focus-within { border-color: var(--c-admin); }
-        .date-display-text { color: #fff; font-size: 15px; font-weight: 700; pointer-events: none; }
-        .date-cal-icon { font-size: 15px; pointer-events: none; opacity: 0.85; }
-        .native-date-overlay { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: none; background: transparent; color-scheme: dark; }
+        .date-display-text { color: #fff; font-size: 14px; font-weight: 700; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .date-display-text.muted { color: #888; font-weight: 600; }
+        .date-cal-icon { font-size: 14px; pointer-events: none; opacity: 0.85; flex-shrink: 0; }
+        .native-date-overlay { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: none; background: transparent; color-scheme: dark; z-index: 2; }
+        .btn-clear-date { display: none; position: relative; z-index: 4; background: #3a3a3a; color: #fff; border: none; border-radius: 50%; width: 22px; height: 22px; font-size: 12px; font-weight: 900; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; margin-left: 4px; }
 
         .modal-footer { padding: 16px; background: #1e1e1e; border-top: 1px solid #333; display: flex; gap: 8px; flex-shrink: 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
         .btn-cancel-modal { flex: 1; height: 48px; background: #333; border: none; color: #fff; font-weight: 900; border-radius: 8px; cursor: pointer; text-transform: uppercase; }
@@ -221,11 +223,11 @@
 
         <div class="tc-section-hdr">Consent Details</div>
 
-        <!-- LINE 1: Effective Date (with picker) & Expiry Date (unchanged) -->
+        <!-- LINE 1: Effective Date (with picker) & Expiry Date (with picker) -->
         <div class="tc-row-2">
             <div class="f-field">
                 <label class="f-label">Effective Date</label>
-                <div class="date-picker-box" onclick="openEffectiveDatePicker()">
+                <div class="date-picker-box" onclick="openDatePicker('tcEffectiveDate')">
                     <span id="tcEffectiveDateDisplay" class="date-display-text"></span>
                     <span class="date-cal-icon">📅</span>
                     <input type="date" id="tcEffectiveDate" class="native-date-overlay" onchange="syncEffectiveDateDisplay()">
@@ -233,7 +235,12 @@
             </div>
             <div class="f-field">
                 <label class="f-label">Expiry Date</label>
-                <input type="text" id="tcExpiryDate" class="f-input" placeholder="Blank / Open Ended">
+                <div class="date-picker-box" onclick="openDatePicker('tcExpiryDate')">
+                    <span id="tcExpiryDateDisplay" class="date-display-text muted">Open Ended</span>
+                    <span class="date-cal-icon" id="icoExpiryCal">📅</span>
+                    <input type="date" id="tcExpiryDate" class="native-date-overlay" onchange="syncExpiryDateDisplay()" oninput="syncExpiryDateDisplay()">
+                    <button type="button" id="btnClearExpiry" class="btn-clear-date" onclick="clearExpiryDate(event)" title="Reset to Open Ended">✕</button>
+                </div>
             </div>
         </div>
 
@@ -249,7 +256,7 @@
             <input type="text" id="tcPropAddress" class="f-input field-missing" oninput="validateTowConsent()">
         </div>
 
-        <!-- STRAIGHT INTO DECLARATION -->
+        <!-- DECLARATION & SIGNATORY DETAILS -->
         <div class="tc-section-hdr">Declaration & Signature</div>
 
         <div class="tc-decl-box">
@@ -258,12 +265,22 @@
 
         <div class="f-field">
             <label class="f-label req-lbl" id="lblOwnerRepName">Owner / Occupier Rep Name *</label>
-            <input type="text" id="tcOwnerRepName" class="f-input field-missing" placeholder="Full Name & Title" oninput="validateTowConsent()">
+            <input type="text" id="tcOwnerRepName" class="f-input field-missing" oninput="validateTowConsent()">
+        </div>
+
+        <div class="f-field">
+            <label class="f-label">Position</label>
+            <input type="text" id="tcOwnerPosition" class="f-input">
         </div>
 
         <div class="f-field">
             <label class="f-label req-lbl" id="lblOwnerPhone">MOBILE *</label>
-            <input type="tel" id="tcOwnerPhone" class="f-input field-missing" placeholder="e.g. 0412 345 678" oninput="validateTowConsent()">
+            <input type="tel" id="tcOwnerPhone" class="f-input field-missing" oninput="validateTowConsent()">
+        </div>
+
+        <div class="f-field">
+            <label class="f-label">Owner Email</label>
+            <input type="email" id="tcOwnerEmail" class="f-input" autocapitalize="off" autocorrect="off">
         </div>
 
         <div class="sig-block sig-disabled" id="ownerSigBlock">
@@ -369,7 +386,7 @@
     }
 
     function isoToAU(isoStr) {
-        if (!isoStr) return getTodayAU();
+        if (!isoStr) return "";
         const parts = String(isoStr).split('-');
         if (parts.length === 3) {
             return `${parts[2]}/${parts[1]}/${parts[0]}`;
@@ -383,8 +400,34 @@
         document.getElementById('tcEffectiveDateDisplay').innerText = isoToAU(inp.value);
     }
 
-    function openEffectiveDatePicker() {
-        const inp = document.getElementById('tcEffectiveDate');
+    function syncExpiryDateDisplay() {
+        const inp = document.getElementById('tcExpiryDate');
+        const disp = document.getElementById('tcExpiryDateDisplay');
+        const clearBtn = document.getElementById('btnClearExpiry');
+        const calIco = document.getElementById('icoExpiryCal');
+
+        if (inp && inp.value) {
+            disp.innerText = isoToAU(inp.value);
+            disp.classList.remove('muted');
+            if (clearBtn) clearBtn.style.display = 'flex';
+            if (calIco) calIco.style.display = 'none';
+        } else {
+            disp.innerText = "Open Ended";
+            disp.classList.add('muted');
+            if (clearBtn) clearBtn.style.display = 'none';
+            if (calIco) calIco.style.display = 'inline';
+        }
+    }
+
+    function clearExpiryDate(e) {
+        if (e) e.stopPropagation();
+        const inp = document.getElementById('tcExpiryDate');
+        if (inp) inp.value = "";
+        syncExpiryDateDisplay();
+    }
+
+    function openDatePicker(inputId) {
+        const inp = document.getElementById(inputId);
         if (inp && typeof inp.showPicker === 'function') {
             try { inp.showPicker(); } catch (e) { inp.focus(); }
         } else if (inp) {
@@ -474,10 +517,14 @@
         syncEffectiveDateDisplay();
 
         document.getElementById('tcExpiryDate').value = "";
+        syncExpiryDateDisplay();
+
         document.getElementById('tcPropertyOwner').value = "";
         document.getElementById('tcPropAddress').value = "";
         document.getElementById('tcOwnerRepName').value = "";
+        document.getElementById('tcOwnerPosition').value = "";
         document.getElementById('tcOwnerPhone').value = "";
+        document.getElementById('tcOwnerEmail').value = "";
 
         setupSigPad('owner', 'ownerSigCanvas');
         clearSigPad('owner');
@@ -637,7 +684,9 @@
         const propOwner = document.getElementById('tcPropertyOwner').value.trim();
         const propAddress = document.getElementById('tcPropAddress').value.trim();
         const ownerRepName = document.getElementById('tcOwnerRepName').value.trim();
+        const ownerPosition = document.getElementById('tcOwnerPosition').value.trim();
         const ownerPhone = document.getElementById('tcOwnerPhone').value.trim();
+        const ownerEmail = document.getElementById('tcOwnerEmail').value.trim();
 
         if (!propOwner || !propAddress || !ownerRepName || !ownerPhone) {
             alert("Please complete all highlighted mandatory fields.");
@@ -654,11 +703,12 @@
 
         const signedDate = getTodayAU();
         const effIso = document.getElementById('tcEffectiveDate').value || getTodayISO();
+        const expIso = document.getElementById('tcExpiryDate').value || "";
 
         const payload = {
             action: "submit_tow_consent",
-            effectiveDate: isoToAU(effIso),
-            expiryDate: document.getElementById('tcExpiryDate').value.trim(),
+            effectiveDate: effIso,
+            expiryDate: expIso,
             accredNumber: "900 522 056",
             accredHolder: "National Carparking and Towing Solutions",
             propertyName: propOwner,
@@ -668,8 +718,10 @@
             operatorName: "Brian Marhaba, Director",
             operatorDate: signedDate,
             ownerRepName: ownerRepName,
+            ownerPosition: ownerPosition,
             ownerDate: signedDate,
             ownerPhone: ownerPhone,
+            ownerEmail: ownerEmail,
             ownerSig: sigState.owner.canvas.toDataURL("image/png")
         };
 
