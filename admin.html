@@ -8,8 +8,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>ADMIN</title>
     
-    <link rel="apple-touch-icon" href="icon-mark.png?v=1003">
-    <link rel="icon" type="image/png" href="icon-mark.png?v=1003">
+    <link rel="apple-touch-icon" href="icon-mark.png?v=1004">
+    <link rel="icon" type="image/png" href="icon-mark.png?v=1004">
 
     <style>
         :root {
@@ -107,9 +107,13 @@
         .modal-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px; display: flex; flex-direction: column; gap: 12px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
         
         .f-field { display: flex; flex-direction: column; gap: 4px; }
-        .f-label { font-size: 11px; font-weight: 900; color: #888; text-transform: uppercase; letter-spacing: 0.5px; }
-        .f-input { width: 100%; height: 44px; background: #242424; border: 1px solid #444; border-radius: 8px; padding: 0 12px; color: #fff; font-size: 15px; font-weight: 700; outline: none; }
+        .f-label { font-size: 11px; font-weight: 900; color: #888; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .f-label.req-lbl { color: #ffab00; }
+        .f-label.req-lbl.valid-lbl { color: #00e676; }
+        .f-input { width: 100%; height: 44px; background: #242424; border: 1px solid #444; border-radius: 8px; padding: 0 12px; color: #fff; font-size: 15px; font-weight: 700; outline: none; transition: border-color 0.15s, box-shadow 0.15s; }
         .f-input:focus { border-color: var(--c-admin); }
+        .f-input.field-missing { border: 2px solid #ffab00; background: #262116; }
+        .f-input.field-valid { border: 1.5px solid #00e676; background: #1b261f; }
         .f-rego { font-family: monospace; font-size: 20px; text-transform: uppercase; }
 
         .modal-footer { padding: 16px; background: #1e1e1e; border-top: 1px solid #333; display: flex; gap: 8px; flex-shrink: 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
@@ -126,11 +130,12 @@
         .tc-decl-box { background: #161616; border: 1px solid #333; border-radius: 8px; padding: 10px; font-size: 12px; color: #ddd; font-weight: 700; line-height: 1.4; }
         .tc-privacy-box { background: #161616; border: 1px solid #2c2c2c; border-radius: 8px; padding: 10px; font-size: 10px; color: #888; line-height: 1.4; }
 
-        .sig-block { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+        .sig-block { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; transition: opacity 0.2s; }
+        .sig-block.sig-disabled { opacity: 0.38; pointer-events: none; }
         .sig-canvas-wrap { position: relative; width: 100%; height: 150px; background: #ffffff; border: 2px solid #555; border-radius: 10px; overflow: hidden; touch-action: none; }
         .sig-canvas-wrap.locked { border: 3px solid #00e676; background: #f2fff7; }
         .sig-canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
-        .sig-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 13px; font-weight: 800; pointer-events: none; text-transform: uppercase; letter-spacing: 1px; }
+        .sig-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 14px; color: #888; font-size: 12px; font-weight: 800; pointer-events: none; text-transform: uppercase; letter-spacing: 0.8px; }
         .sig-lock-badge { display: none; position: absolute; top: 8px; right: 8px; background: #00e676; color: #000; font-size: 10px; font-weight: 900; padding: 3px 8px; border-radius: 6px; text-transform: uppercase; pointer-events: none; }
         .sig-canvas-wrap.locked .sig-lock-badge { display: block; }
         .sig-btn-row { display: flex; gap: 8px; }
@@ -138,8 +143,8 @@
         .btn-sig-confirm { flex: 2; height: 42px; background: #2979ff; border: none; color: #fff; font-weight: 900; font-size: 12px; border-radius: 8px; cursor: pointer; text-transform: uppercase; }
         .btn-sig-confirm.confirmed { background: #00e676; color: #000; }
 
-        .btn-tc-submit { width: 100%; height: 54px; background: #00e676; color: #000; border: none; border-radius: 12px; font-size: 15px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; cursor: pointer; margin-top: 6px; box-shadow: 0 4px 14px rgba(0, 230, 118, 0.3); }
-        .btn-tc-submit:disabled { opacity: 0.45; cursor: not-allowed; }
+        .btn-tc-submit { width: 100%; height: 54px; background: #00e676; color: #000; border: none; border-radius: 12px; font-size: 15px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; cursor: pointer; margin-top: 6px; box-shadow: 0 4px 14px rgba(0, 230, 118, 0.3); transition: opacity 0.2s; }
+        .btn-tc-submit:disabled { opacity: 0.32; cursor: not-allowed; box-shadow: none; }
 
         .loading-box { text-align: center; padding: 30px; color: #888; font-weight: 800; font-size: 14px; }
         .wrapper { width: 100%; display: flex; flex-direction: column; flex: 1; }
@@ -197,6 +202,7 @@
     </div>
 </div>
 
+<!-- ==================== VIEW 4: TOW CONSENT FORM (TMR F5209) ==================== -->
 <div id="viewTowCon" class="wrapper" style="display:none;">
     <div class="tc-card">
         <div class="tc-official-banner">
@@ -213,29 +219,19 @@
                 <input type="text" id="tcEffectiveDate" class="f-input" placeholder="DD/MM/YYYY">
             </div>
             <div class="f-field">
-                <label class="f-label">Expiry Date (Optional)</label>
+                <label class="f-label">Expiry Date</label>
                 <input type="text" id="tcExpiryDate" class="f-input" placeholder="Blank / Open Ended">
             </div>
         </div>
 
         <div class="f-field">
-            <label class="f-label">Tow Truck Operator Accreditation Number</label>
-            <input type="text" id="tcAccredNum" class="f-input" value="900 522 056">
+            <label class="f-label req-lbl" id="lblOwnerEntity">Private Property Owner / Occupier *</label>
+            <input type="text" id="tcOwnerEntity" class="f-input field-missing" placeholder="e.g. Body Corporate for ... / Company Pty Ltd" oninput="validateTowConsent()">
         </div>
 
         <div class="f-field">
-            <label class="f-label">Tow Truck Operator Accreditation Holder</label>
-            <input type="text" id="tcAccredHolder" class="f-input" value="National Carparking and Towing Solutions">
-        </div>
-
-        <div class="f-field">
-            <label class="f-label">Private Property Owner / Occupier</label>
-            <input type="text" id="tcOwnerEntity" class="f-input" placeholder="e.g. Body Corporate for ... / Company Pty Ltd">
-        </div>
-
-        <div class="f-field">
-            <label class="f-label">Private Property Address Consent Applies To</label>
-            <input type="text" id="tcPropAddress" class="f-input" placeholder="e.g. 33 George Street, Southport QLD 4215">
+            <label class="f-label req-lbl" id="lblPropAddress">Private Property Address Consent Applies *</label>
+            <input type="text" id="tcPropAddress" class="f-input field-missing" placeholder="e.g. 33 George Street, Southport QLD 4215" oninput="validateTowConsent()">
         </div>
 
         <div class="f-field">
@@ -243,57 +239,27 @@
             <input type="text" id="tcComplexName" class="f-input" placeholder="e.g. Southport Central / Complex Name">
         </div>
 
-        <div class="tc-section-hdr">Declaration & Signatures</div>
+        <div class="tc-section-hdr">Declaration & Signature</div>
 
         <div class="tc-decl-box">
             I declare that the information on this form is true and correct.
         </div>
 
-        <div class="tc-row-2">
-            <div class="f-field">
-                <label class="f-label">Operator / Director Name</label>
-                <input type="text" id="tcOperatorName" class="f-input" value="Brian Marhaba, Director">
-            </div>
-            <div class="f-field">
-                <label class="f-label">Operator Date</label>
-                <input type="text" id="tcOperatorDate" class="f-input">
-            </div>
-        </div>
-
-        <div class="sig-block">
-            <label class="f-label">Tow Truck Operator / Director Signature</label>
-            <div class="sig-canvas-wrap" id="wrapOpSig">
-                <canvas id="opSigCanvas" class="sig-canvas"></canvas>
-                <div class="sig-placeholder" id="phOpSig">Sign Here (Operator / Director)</div>
-                <div class="sig-lock-badge">✔ LOCKED</div>
-            </div>
-            <div class="sig-btn-row">
-                <button type="button" class="btn-sig-clear" onclick="clearSigPad('op')">CLEAR</button>
-                <button type="button" class="btn-sig-confirm" id="btnConfirmOpSig" onclick="confirmSigPad('op')">CONFIRM SIGNATURE ✔</button>
-            </div>
-        </div>
-
-        <div class="tc-row-2" style="margin-top:6px;">
-            <div class="f-field">
-                <label class="f-label">Owner / Occupier Rep Name</label>
-                <input type="text" id="tcOwnerRepName" class="f-input" placeholder="Full Name & Title">
-            </div>
-            <div class="f-field">
-                <label class="f-label">Owner Date</label>
-                <input type="text" id="tcOwnerDate" class="f-input">
-            </div>
+        <div class="f-field">
+            <label class="f-label req-lbl" id="lblOwnerRepName">Owner / Occupier Rep Name *</label>
+            <input type="text" id="tcOwnerRepName" class="f-input field-missing" placeholder="Full Name & Title" oninput="validateTowConsent()">
         </div>
 
         <div class="f-field">
-            <label class="f-label">Owner / Representative Mobile Phone (For SMS Copy)</label>
-            <input type="tel" id="tcOwnerPhone" class="f-input" placeholder="e.g. 0412 345 678">
+            <label class="f-label req-lbl" id="lblOwnerPhone">MOBILE *</label>
+            <input type="tel" id="tcOwnerPhone" class="f-input field-missing" placeholder="e.g. 0412 345 678" oninput="validateTowConsent()">
         </div>
 
-        <div class="sig-block">
-            <label class="f-label">Private Property Owner / Occupier Rep Signature</label>
+        <div class="sig-block sig-disabled" id="ownerSigBlock">
+            <label class="f-label req-lbl" id="lblOwnerSig">Private Property Owner / Occupier Rep Signature *</label>
             <div class="sig-canvas-wrap" id="wrapOwnerSig">
                 <canvas id="ownerSigCanvas" class="sig-canvas"></canvas>
-                <div class="sig-placeholder" id="phOwnerSig">Sign Here (Property Owner / Rep)</div>
+                <div class="sig-placeholder" id="phOwnerSig">Complete mandatory fields above to unlock signature</div>
                 <div class="sig-lock-badge">✔ LOCKED</div>
             </div>
             <div class="sig-btn-row">
@@ -306,7 +272,7 @@
             <strong>Privacy Statement:</strong> The Department of Transport and Main Roads (TMR) collects your information for the purpose of monitoring Private Property Consent forms, which tow truck operator accreditation holders must use to provide evidence that they have a contract with a private property owner or occupier to tow vehicles from their premises on their behalf. This information is authorised by section 12 and section 115 of the <em>Tow Truck Act 2023</em> and section 55 of the <em>Tow Truck Regulation 2024</em>. Form F5209 V01 May 2026 — TMR Corporate Forms.
         </div>
 
-        <button type="button" id="btnSubmitTowCon" class="btn-tc-submit" onclick="submitTowConsentForm()">GENERATE PDF, SMS & EMAIL ✔</button>
+        <button type="button" id="btnSubmitTowCon" class="btn-tc-submit" onclick="submitTowConsentForm()" disabled>GENERATE PDF, SMS & EMAIL ✔</button>
     </div>
 </div>
 
@@ -360,10 +326,9 @@
 </div>
 
 <script>
-    
     const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzoWD84FAwprSdWAZlm4YeyjU9ps3kTW_XXN_QMkTJxvm-LMrnFIZ2RzDLDShbV5ATK8g/exec";
     if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
-    
+
     let activeTab = "passes";
     let passesCache = [];
     let propertiesCache = [];
@@ -373,7 +338,6 @@
     let activePropFilter = null;
 
     const sigState = {
-        op:    { canvas: null, ctx: null, drawing: false, hasInk: false, locked: false },
         owner: { canvas: null, ctx: null, drawing: false, hasInk: false, locked: false }
     };
 
@@ -440,8 +404,8 @@
             }, 100);
         } else if (tab === 'towcon') {
             setTimeout(() => {
-                resizeSigCanvas('op');
                 resizeSigCanvas('owner');
+                validateTowConsent();
             }, 50);
         }
     }
@@ -461,25 +425,73 @@
         document.getElementById(id).style.display = 'none';
     }
 
+    /* ==================== TOW CONSENT CONTROLLER ==================== */
     function initTowConsentDefaults() {
         const todayStr = getTodayAU();
         document.getElementById('tcEffectiveDate').value = todayStr;
         document.getElementById('tcExpiryDate').value = "";
-        document.getElementById('tcAccredNum').value = "900 522 056";
-        document.getElementById('tcAccredHolder').value = "National Carparking and Towing Solutions";
         document.getElementById('tcOwnerEntity').value = "";
         document.getElementById('tcPropAddress').value = "";
         document.getElementById('tcComplexName').value = "";
-        document.getElementById('tcOperatorName').value = "Brian Marhaba, Director";
-        document.getElementById('tcOperatorDate').value = todayStr;
         document.getElementById('tcOwnerRepName').value = "";
-        document.getElementById('tcOwnerDate').value = todayStr;
         document.getElementById('tcOwnerPhone').value = "";
 
-        setupSigPad('op', 'opSigCanvas');
         setupSigPad('owner', 'ownerSigCanvas');
-        clearSigPad('op');
         clearSigPad('owner');
+        validateTowConsent();
+    }
+
+    function validateTowConsent() {
+        const reqPairs = [
+            { inp: 'tcOwnerEntity',  lbl: 'lblOwnerEntity' },
+            { inp: 'tcPropAddress',  lbl: 'lblPropAddress' },
+            { inp: 'tcOwnerRepName', lbl: 'lblOwnerRepName' },
+            { inp: 'tcOwnerPhone',   lbl: 'lblOwnerPhone' }
+        ];
+
+        let allTextPopulated = true;
+
+        reqPairs.forEach(pair => {
+            const el = document.getElementById(pair.inp);
+            const lb = document.getElementById(pair.lbl);
+            const ok = el && el.value.trim().length > 0;
+            if (!ok) allTextPopulated = false;
+
+            if (el) {
+                el.classList.toggle('field-missing', !ok);
+                el.classList.toggle('field-valid', ok);
+            }
+            if (lb) {
+                lb.classList.toggle('valid-lbl', ok);
+            }
+        });
+
+        const sigBlock = document.getElementById('ownerSigBlock');
+        const ph = document.getElementById('phOwnerSig');
+        const lblSig = document.getElementById('lblOwnerSig');
+        const wasDisabled = sigBlock.classList.contains('sig-disabled');
+
+        if (allTextPopulated) {
+            sigBlock.classList.remove('sig-disabled');
+            if (!sigState.owner.hasInk) {
+                ph.innerText = "Sign Here (Property Owner / Rep)";
+            }
+            if (wasDisabled) {
+                setTimeout(() => resizeSigCanvas('owner'), 20);
+            }
+        } else {
+            sigBlock.classList.add('sig-disabled');
+            if (!sigState.owner.hasInk) {
+                ph.innerText = "Complete mandatory fields above to unlock signature";
+            }
+        }
+
+        if (lblSig) {
+            lblSig.classList.toggle('valid-lbl', sigState.owner.locked);
+        }
+
+        const btnSubmit = document.getElementById('btnSubmitTowCon');
+        btnSubmit.disabled = !(allTextPopulated && sigState.owner.locked);
     }
 
     function setupSigPad(key, canvasId) {
@@ -500,7 +512,7 @@
             e.preventDefault();
             sigState[key].drawing = true;
             sigState[key].hasInk = true;
-            document.getElementById(key === 'op' ? 'phOpSig' : 'phOwnerSig').style.display = 'none';
+            document.getElementById('phOwnerSig').style.display = 'none';
             const pos = getPos(e);
             ctx.beginPath();
             ctx.moveTo(pos.x, pos.y);
@@ -530,7 +542,7 @@
 
     function resizeSigCanvas(key) {
         const st = sigState[key];
-        if (!st.canvas || st.locked) return;
+        if (!st.canvas || st.locked || st.hasInk) return;
         const rect = st.canvas.parentElement.getBoundingClientRect();
         if (rect.width === 0) return;
         const ratio = Math.max(window.devicePixelRatio || 1, 1);
@@ -547,9 +559,9 @@
         const st = sigState[key];
         st.locked = false;
         st.hasInk = false;
-        const wrap = document.getElementById(key === 'op' ? 'wrapOpSig' : 'wrapOwnerSig');
-        const btn = document.getElementById(key === 'op' ? 'btnConfirmOpSig' : 'btnConfirmOwnerSig');
-        const ph = document.getElementById(key === 'op' ? 'phOpSig' : 'phOwnerSig');
+        const wrap = document.getElementById('wrapOwnerSig');
+        const btn = document.getElementById('btnConfirmOwnerSig');
+        const ph = document.getElementById('phOwnerSig');
 
         wrap.classList.remove('locked');
         btn.classList.remove('confirmed');
@@ -560,6 +572,7 @@
         if (st.ctx && st.canvas) {
             st.ctx.clearRect(0, 0, st.canvas.width, st.canvas.height);
         }
+        validateTowConsent();
     }
 
     function confirmSigPad(key) {
@@ -569,11 +582,12 @@
             return;
         }
         st.locked = true;
-        const wrap = document.getElementById(key === 'op' ? 'wrapOpSig' : 'wrapOwnerSig');
-        const btn = document.getElementById(key === 'op' ? 'btnConfirmOpSig' : 'btnConfirmOwnerSig');
+        const wrap = document.getElementById('wrapOwnerSig');
+        const btn = document.getElementById('btnConfirmOwnerSig');
         wrap.classList.add('locked');
         btn.classList.add('confirmed');
         btn.innerText = "SIGNATURE CONFIRMED ✔";
+        validateTowConsent();
     }
 
     async function submitTowConsentForm() {
@@ -582,16 +596,12 @@
         const ownerRepName = document.getElementById('tcOwnerRepName').value.trim();
         const ownerPhone = document.getElementById('tcOwnerPhone').value.trim();
 
-        if (!ownerEntity || !propAddress || !ownerRepName) {
-            alert("Please enter the Property Owner/Occupier, Property Address, and Representative Name.");
-            return;
-        }
-        if (!sigState.op.locked) {
-            alert("Please sign and tap CONFIRM SIGNATURE for the Operator / Director.");
+        if (!ownerEntity || !propAddress || !ownerRepName || !ownerPhone) {
+            alert("Please complete all highlighted mandatory fields.");
             return;
         }
         if (!sigState.owner.locked) {
-            alert("Please sign and tap CONFIRM SIGNATURE for the Property Owner / Representative.");
+            alert("Please sign and tap CONFIRM SIGNATURE before submitting.");
             return;
         }
 
@@ -599,20 +609,21 @@
         btn.disabled = true;
         btn.innerText = "GENERATING PDF & SENDING...";
 
+        const signedDate = getTodayAU();
+
         const payload = {
             action: "submit_tow_consent",
-            effectiveDate: document.getElementById('tcEffectiveDate').value.trim(),
+            effectiveDate: document.getElementById('tcEffectiveDate').value.trim() || signedDate,
             expiryDate: document.getElementById('tcExpiryDate').value.trim(),
-            accredNumber: document.getElementById('tcAccredNum').value.trim(),
-            accredHolder: document.getElementById('tcAccredHolder').value.trim(),
+            accredNumber: "900 522 056",
+            accredHolder: "National Carparking and Towing Solutions",
             ownerEntity: ownerEntity,
             propAddress: propAddress,
             complexName: document.getElementById('tcComplexName').value.trim(),
-            operatorName: document.getElementById('tcOperatorName').value.trim(),
-            operatorDate: document.getElementById('tcOperatorDate').value.trim(),
-            operatorSig: sigState.op.canvas.toDataURL("image/png"),
+            operatorName: "Brian Marhaba, Director",
+            operatorDate: signedDate,
             ownerRepName: ownerRepName,
-            ownerDate: document.getElementById('tcOwnerDate').value.trim(),
+            ownerDate: signedDate,
             ownerPhone: ownerPhone,
             ownerSig: sigState.owner.canvas.toDataURL("image/png")
         };
@@ -625,22 +636,24 @@
             });
             const result = await res.json();
             if (result.status === "SUCCESS") {
-                alert("Tow Consent PDF Generated!\n• Saved to Drive\n• Emailed to info@nationaltowing.com.au" + (ownerPhone ? `\n• SMS sent to ${ownerPhone}` : ""));
+                alert("Tow Consent PDF Generated!\n• Saved to Drive\n• Emailed to info@nationaltowing.com.au\n• SMS sent to " + ownerPhone);
                 if (result.pdfUrl) {
                     window.open(result.pdfUrl, '_blank');
                 }
                 initTowConsentDefaults();
             } else {
                 alert("Error: " + (result.message || "Failed to generate Tow Consent PDF."));
+                validateTowConsent();
             }
         } catch (err) {
             alert("Network error submitting Tow Consent form.");
+            validateTowConsent();
         } finally {
-            btn.disabled = false;
             btn.innerText = "GENERATE PDF, SMS & EMAIL ✔";
         }
     }
 
+    /* ==================== PASSES CONTROLLER ==================== */
     async function loadPasses() {
         const list = document.getElementById('passList');
         try {
@@ -796,6 +809,7 @@
         }
     }
 
+    /* ==================== PROPERTIES CONTROLLER ==================== */
     async function loadPropertiesData(silentBackground = false) {
         const list = document.getElementById('propList');
         try {
@@ -1022,6 +1036,7 @@
         }
     }
 
+    /* ==================== RELEASE ARCHIVE CONTROLLER ==================== */
     async function loadReleaseArchive() {
         const list = document.getElementById('archList');
         const cached = localStorage.getItem('cached_release_archive');
