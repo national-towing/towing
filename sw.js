@@ -1,4 +1,4 @@
-const CACHE_NAME = 'towing-app-shell-v80005';
+const CACHE_NAME = 'towing-app-shell-v80006';
 const APP_SHELL = [
   './',
   './mark.html',
