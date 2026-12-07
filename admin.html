@@ -8,8 +8,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>ADMIN</title>
     
-    <link rel="apple-touch-icon" href="icon-mark.png?v=1005">
-    <link rel="icon" type="image/png" href="icon-mark.png?v=1005">
+    <link rel="apple-touch-icon" href="icon-mark.png?v=1006">
+    <link rel="icon" type="image/png" href="icon-mark.png?v=1006">
 
     <style>
         :root {
@@ -117,14 +117,12 @@
         .f-input.field-valid { border: 1.5px solid #00e676; background: #1b261f; }
         .f-rego { font-family: monospace; font-size: 20px; text-transform: uppercase; }
 
-        /* Native Mobile Calendar Date Picker Styling */
-        .f-date { color-scheme: dark; -webkit-appearance: none; appearance: none; display: flex; align-items: center; font-size: 14px; padding: 0 10px; }
-        .f-date::-webkit-date-and-time-value { text-align: left; margin: 0; }
-        .date-empty-wrap { position: relative; width: 100%; }
-        .date-empty-hint { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #777; font-size: 14px; font-weight: 600; pointer-events: none; }
-        .f-date.is-empty::-webkit-datetime-edit { color: transparent; }
-        .f-date:focus.is-empty::-webkit-datetime-edit { color: #fff; }
-        .f-date:focus + .date-empty-hint { display: none; }
+        /* Effective Date Picker Overlay (Displays DD/MM/YYYY, opens native mobile calendar picker on tap) */
+        .date-picker-box { position: relative; width: 100%; height: 44px; background: #242424; border: 1px solid #444; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; }
+        .date-picker-box:focus-within { border-color: var(--c-admin); }
+        .date-display-text { color: #fff; font-size: 15px; font-weight: 700; pointer-events: none; }
+        .date-cal-icon { font-size: 15px; pointer-events: none; opacity: 0.85; }
+        .native-date-overlay { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: none; background: transparent; color-scheme: dark; }
 
         .modal-footer { padding: 16px; background: #1e1e1e; border-top: 1px solid #333; display: flex; gap: 8px; flex-shrink: 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
         .btn-cancel-modal { flex: 1; height: 48px; background: #333; border: none; color: #fff; font-weight: 900; border-radius: 8px; cursor: pointer; text-transform: uppercase; }
@@ -223,30 +221,35 @@
 
         <div class="tc-section-hdr">Consent Details</div>
 
+        <!-- LINE 1: Effective Date (with picker) & Expiry Date (unchanged) -->
         <div class="tc-row-2">
             <div class="f-field">
                 <label class="f-label">Effective Date</label>
-                <input type="date" id="tcEffectiveDate" class="f-input f-date" onchange="validateTowConsent()">
+                <div class="date-picker-box" onclick="openEffectiveDatePicker()">
+                    <span id="tcEffectiveDateDisplay" class="date-display-text"></span>
+                    <span class="date-cal-icon">📅</span>
+                    <input type="date" id="tcEffectiveDate" class="native-date-overlay" onchange="syncEffectiveDateDisplay()">
+                </div>
             </div>
             <div class="f-field">
                 <label class="f-label">Expiry Date</label>
-                <div class="date-empty-wrap">
-                    <input type="date" id="tcExpiryDate" class="f-input f-date is-empty" onchange="syncDateEmptyState(this)" oninput="syncDateEmptyState(this)">
-                    <span class="date-empty-hint" id="hintExpiryDate">Open Ended</span>
-                </div>
+                <input type="text" id="tcExpiryDate" class="f-input" placeholder="Blank / Open Ended">
             </div>
         </div>
 
+        <!-- LINE 2: Property / Owner (Mandatory, no placeholder) -->
         <div class="f-field">
-            <label class="f-label req-lbl" id="lblComplexName">Property Name *</label>
-            <input type="text" id="tcComplexName" class="f-input field-missing" placeholder="Complex / Company Name" oninput="validateTowConsent()">
+            <label class="f-label req-lbl" id="lblPropertyOwner">Property / Owner *</label>
+            <input type="text" id="tcPropertyOwner" class="f-input field-missing" oninput="validateTowConsent()">
         </div>
 
+        <!-- LINE 3: Property Address (Mandatory, no placeholder) -->
         <div class="f-field">
-            <label class="f-label req-lbl" id="lblPropAddress">Private Property Address Consent Applies *</label>
-            <input type="text" id="tcPropAddress" class="f-input field-missing" placeholder="e.g. 33 George Street, Southport QLD 4215" oninput="validateTowConsent()">
+            <label class="f-label req-lbl" id="lblPropAddress">Property Address *</label>
+            <input type="text" id="tcPropAddress" class="f-input field-missing" oninput="validateTowConsent()">
         </div>
 
+        <!-- STRAIGHT INTO DECLARATION -->
         <div class="tc-section-hdr">Declaration & Signature</div>
 
         <div class="tc-decl-box">
@@ -365,12 +368,28 @@
         return `${dd}/${mm}/${yyyy}`;
     }
 
-    function syncDateEmptyState(el) {
-        if (!el) return;
-        const empty = !el.value;
-        el.classList.toggle('is-empty', empty);
-        const hint = document.getElementById('hintExpiryDate');
-        if (hint) hint.style.display = empty ? 'block' : 'none';
+    function isoToAU(isoStr) {
+        if (!isoStr) return getTodayAU();
+        const parts = String(isoStr).split('-');
+        if (parts.length === 3) {
+            return `${parts[2]}/${parts[1]}/${parts[0]}`;
+        }
+        return isoStr;
+    }
+
+    function syncEffectiveDateDisplay() {
+        const inp = document.getElementById('tcEffectiveDate');
+        if (!inp.value) inp.value = getTodayISO();
+        document.getElementById('tcEffectiveDateDisplay').innerText = isoToAU(inp.value);
+    }
+
+    function openEffectiveDatePicker() {
+        const inp = document.getElementById('tcEffectiveDate');
+        if (inp && typeof inp.showPicker === 'function') {
+            try { inp.showPicker(); } catch (e) { inp.focus(); }
+        } else if (inp) {
+            inp.focus();
+        }
     }
 
     window.addEventListener('load', () => {
@@ -452,11 +471,10 @@
     /* ==================== TOW CONSENT CONTROLLER ==================== */
     function initTowConsentDefaults() {
         document.getElementById('tcEffectiveDate').value = getTodayISO();
-        const expEl = document.getElementById('tcExpiryDate');
-        expEl.value = "";
-        syncDateEmptyState(expEl);
+        syncEffectiveDateDisplay();
 
-        document.getElementById('tcComplexName').value = "";
+        document.getElementById('tcExpiryDate').value = "";
+        document.getElementById('tcPropertyOwner').value = "";
         document.getElementById('tcPropAddress').value = "";
         document.getElementById('tcOwnerRepName').value = "";
         document.getElementById('tcOwnerPhone').value = "";
@@ -467,16 +485,11 @@
     }
 
     function validateTowConsent() {
-        const effEl = document.getElementById('tcEffectiveDate');
-        if (effEl && !effEl.value) {
-            effEl.value = getTodayISO();
-        }
-
         const reqPairs = [
-            { inp: 'tcComplexName',  lbl: 'lblComplexName' },
-            { inp: 'tcPropAddress',  lbl: 'lblPropAddress' },
-            { inp: 'tcOwnerRepName', lbl: 'lblOwnerRepName' },
-            { inp: 'tcOwnerPhone',   lbl: 'lblOwnerPhone' }
+            { inp: 'tcPropertyOwner', lbl: 'lblPropertyOwner' },
+            { inp: 'tcPropAddress',   lbl: 'lblPropAddress' },
+            { inp: 'tcOwnerRepName',  lbl: 'lblOwnerRepName' },
+            { inp: 'tcOwnerPhone',    lbl: 'lblOwnerPhone' }
         ];
 
         let allTextPopulated = true;
@@ -621,12 +634,12 @@
     }
 
     async function submitTowConsentForm() {
-        const propName = document.getElementById('tcComplexName').value.trim();
+        const propOwner = document.getElementById('tcPropertyOwner').value.trim();
         const propAddress = document.getElementById('tcPropAddress').value.trim();
         const ownerRepName = document.getElementById('tcOwnerRepName').value.trim();
         const ownerPhone = document.getElementById('tcOwnerPhone').value.trim();
 
-        if (!propName || !propAddress || !ownerRepName || !ownerPhone) {
+        if (!propOwner || !propAddress || !ownerRepName || !ownerPhone) {
             alert("Please complete all highlighted mandatory fields.");
             return;
         }
@@ -640,16 +653,17 @@
         btn.innerText = "GENERATING PDF & SAVING PROPERTY...";
 
         const signedDate = getTodayAU();
+        const effIso = document.getElementById('tcEffectiveDate').value || getTodayISO();
 
         const payload = {
             action: "submit_tow_consent",
-            effectiveDate: document.getElementById('tcEffectiveDate').value || getTodayISO(),
-            expiryDate: document.getElementById('tcExpiryDate').value || "",
+            effectiveDate: isoToAU(effIso),
+            expiryDate: document.getElementById('tcExpiryDate').value.trim(),
             accredNumber: "900 522 056",
             accredHolder: "National Carparking and Towing Solutions",
-            propertyName: propName,
-            ownerEntity: propName,
-            complexName: propName,
+            propertyName: propOwner,
+            ownerEntity: propOwner,
+            complexName: propOwner,
             propAddress: propAddress,
             operatorName: "Brian Marhaba, Director",
             operatorDate: signedDate,
@@ -667,7 +681,6 @@
             });
             const result = await res.json();
             if (result.status === "SUCCESS") {
-                // Immediately refresh property list & counts so PROP tab and TOW dropdown reflect the new property
                 loadPropertiesData(true);
                 loadPropertiesDropdown();
 
