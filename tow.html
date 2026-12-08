@@ -11,9 +11,9 @@
 
     <title>TOW</title>
     
-    <link rel="apple-touch-icon" href="icon-tow.png?v=10009">
-    <link rel="icon" type="image/png" href="icon-tow.png?v=10009">
-    <link rel="manifest" href="manifest-tow.json?v=10009">
+    <link rel="apple-touch-icon" href="icon-tow.png?v=10010">
+    <link rel="icon" type="image/png" href="icon-tow.png?v=10010">
+    <link rel="manifest" href="manifest-tow.json?v=10010">
 
     <style>
         :root {
@@ -78,6 +78,24 @@
 
         .row-2 { display: flex; gap: 8px; }
         .row-2 > div { flex: 1; }
+
+        /* Manual "OTHER" Property Panel */
+        .other-prop-panel {
+            display: none;
+            background: #161616;
+            border: 1.5px solid #ffab00;
+            border-radius: 12px;
+            padding: 10px 12px 12px 12px;
+            margin-top: 8px;
+        }
+        .other-prop-panel input, .other-prop-panel select {
+            font-size: 16px;
+            height: 46px;
+        }
+        .row-street-3 { display: flex; gap: 6px; }
+        .row-street-3 > .col-num { flex: 1.1; min-width: 0; }
+        .row-street-3 > .col-st  { flex: 2.2; min-width: 0; }
+        .row-street-3 > .col-typ { flex: 1.15; min-width: 0; }
 
         /* Comparison Button */
         .comp-btn {
@@ -204,9 +222,52 @@
 
 <div class="card">
     <label>PROPERTY</label>
-    <select id="propertySelect" class="unselected">
+    <select id="propertySelect" class="unselected" onchange="checkPropertyOther(this)">
         <option value="" disabled selected>PROPERTY</option>
+        <option value="__OTHER__">OTHER</option>
     </select>
+
+    <!-- Collapsible Manual Address Entry for "OTHER" Ad-Hoc Tows -->
+    <div id="otherPropPanel" class="other-prop-panel">
+        <label style="margin-top:0;">COMPLEX NAME</label>
+        <input type="text" id="otherComplexInput" placeholder="Optional">
+
+        <div class="row-street-3">
+            <div class="col-num">
+                <label>NUMBER</label>
+                <input type="text" id="otherNumInput" placeholder="eg. 121">
+            </div>
+            <div class="col-st">
+                <label>STREET NAME</label>
+                <input type="text" id="otherStreetInput" placeholder="Name">
+            </div>
+            <div class="col-typ">
+                <label>TYPE</label>
+                <select id="otherTypeSelect" class="unselected">
+                    <option value="" disabled selected>Type</option>
+                    <option value="Dr">Dr</option>
+                    <option value="St">St</option>
+                    <option value="Pde">Pde</option>
+                    <option value="Hwy">Hwy</option>
+                    <option value="Ave">Ave</option>
+                    <option value="Cres">Cres</option>
+                    <option value="Rd">Rd</option>
+                    <option value="Ct">Ct</option>
+                    <option value="Pl">Pl</option>
+                    <option value="Blvd">Blvd</option>
+                    <option value="Cct">Cct</option>
+                    <option value="Tce">Tce</option>
+                    <option value="Esp">Esp</option>
+                    <option value="Ln">Ln</option>
+                    <option value="Cl">Cl</option>
+                    <option value="Way">Way</option>
+                </select>
+            </div>
+        </div>
+
+        <label>SUBURB</label>
+        <input type="text" id="otherSuburbInput" placeholder="Suburb">
+    </div>
 
     <div class="row-rego-state">
         <div>
@@ -454,6 +515,13 @@
 
 
     const propertySelect = document.getElementById('propertySelect');
+    const otherPropPanel = document.getElementById('otherPropPanel');
+    const otherComplexInput = document.getElementById('otherComplexInput');
+    const otherNumInput = document.getElementById('otherNumInput');
+    const otherStreetInput = document.getElementById('otherStreetInput');
+    const otherTypeSelect = document.getElementById('otherTypeSelect');
+    const otherSuburbInput = document.getElementById('otherSuburbInput');
+
     const regoInput = document.getElementById('regoInput');
     const stateSelect = document.getElementById('stateSelect');
     const makeSelect = document.getElementById('makeSelect');
@@ -492,6 +560,13 @@
     let isTorchOn = false;
     let noPassConfirmed = false;
 
+    function toTitleCaseWords(str) {
+        return String(str || "").trim().replace(/\s+/g, " ").split(" ").map(w => {
+            if (!w) return "";
+            return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+        }).join(" ");
+    }
+
     function handleFieldFocus(input) {
         const val = input.value.trim().toUpperCase();
         if (["MODEL", "REGO", "VEHICLE", "UNKNOWN", "ENTER MAKE", "ENTER COLOUR"].includes(val)) {
@@ -502,7 +577,7 @@
     }
 
     function syncDropdownColors() {
-        [propertySelect, makeSelect, colourSelect, bodyTypeSelect].forEach(sel => {
+        [propertySelect, otherTypeSelect, makeSelect, colourSelect, bodyTypeSelect].forEach(sel => {
             if (sel) {
                 if (!sel.value || sel.value === "") {
                     sel.classList.add('unselected');
@@ -511,6 +586,14 @@
                 }
             }
         });
+    }
+
+    function checkPropertyOther(sel) {
+        if (otherPropPanel) {
+            otherPropPanel.style.display = (sel && sel.value === "__OTHER__") ? "block" : "none";
+        }
+        syncDropdownColors();
+        validateForm();
     }
 
     window.addEventListener('DOMContentLoaded', () => {
@@ -654,7 +737,9 @@
                 if (foundOffline.property && (!propertySelect.value || propertySelect.value === "")) {
                     for (let i = 0; i < propertySelect.options.length; i++) {
                         if (propertySelect.options[i].value.toUpperCase() === foundOffline.property.toUpperCase()) {
-                            propertySelect.selectedIndex = i; break;
+                            propertySelect.selectedIndex = i;
+                            checkPropertyOther(propertySelect);
+                            break;
                         }
                     }
                 }
@@ -668,7 +753,9 @@
                 if (found.property && (!propertySelect.value || propertySelect.value === "")) {
                     for (let i = 0; i < propertySelect.options.length; i++) {
                         if (propertySelect.options[i].value.toUpperCase() === found.property.toUpperCase()) {
-                            propertySelect.selectedIndex = i; break;
+                            propertySelect.selectedIndex = i;
+                            checkPropertyOther(propertySelect);
+                            break;
                         }
                     }
                 }
@@ -718,19 +805,33 @@
     }
 
     function populatePropertiesUI(data) {
-        if (!Array.isArray(data) || data.length === 0) return;
+        const prevSelected = propertySelect.value;
         propertySelect.innerHTML = '<option value="" disabled selected>PROPERTY</option>';
-        data.forEach(p => {
-            const propName = (typeof p === 'object' && p !== null) ? (p.name || p.property || p[0] || Object.values(p)[0]) : p;
-            if (propName) {
-                const opt = document.createElement('option');
-                opt.value = propName; opt.innerText = propName;
-                if (targetProperty && propName.toUpperCase() === targetProperty) opt.selected = true;
-                propertySelect.appendChild(opt);
-            }
-        });
-        syncDropdownColors();
-        validateForm();
+
+        // Place OTHER right at the top of the list (and also recognizable anywhere) for quick 1-tap access on ad-hoc callouts
+        const otherTopOpt = document.createElement('option');
+        otherTopOpt.value = "__OTHER__";
+        otherTopOpt.innerText = "➕ OTHER (MANUAL ADDRESS)";
+        if (prevSelected === "__OTHER__") otherTopOpt.selected = true;
+        propertySelect.appendChild(otherTopOpt);
+
+        if (Array.isArray(data)) {
+            data.forEach(p => {
+                const propName = (typeof p === 'object' && p !== null) ? (p.name || p.property || p[0] || Object.values(p)[0]) : p;
+                if (propName && String(propName).trim().toUpperCase() !== "OTHER") {
+                    const opt = document.createElement('option');
+                    opt.value = propName; opt.innerText = propName;
+                    if (prevSelected && prevSelected === propName) {
+                        opt.selected = true;
+                    } else if (!prevSelected && targetProperty && propName.toUpperCase() === targetProperty) {
+                        opt.selected = true;
+                    }
+                    propertySelect.appendChild(opt);
+                }
+            });
+        }
+
+        checkPropertyOther(propertySelect);
     }
 
     
@@ -750,8 +851,12 @@
         }
         validateForm();
     }
+
     function setupLiveValidation() {
-        const inputs = [propertySelect, regoInput, makeSelect, makeOtherInput, modelInput, colourSelect, colourOtherInput, bodyTypeSelect];
+        const inputs = [
+            propertySelect, otherComplexInput, otherNumInput, otherStreetInput, otherTypeSelect, otherSuburbInput,
+            regoInput, makeSelect, makeOtherInput, modelInput, colourSelect, colourOtherInput, bodyTypeSelect
+        ];
         inputs.forEach(elem => {
             if (elem) {
                 elem.addEventListener('input', () => { syncDropdownColors(); validateForm(); });
@@ -774,6 +879,14 @@
         }
 
         mark(propertySelect, propertySelect && propertySelect.value !== "");
+        if (propertySelect && propertySelect.value === "__OTHER__") {
+            // Complex Name is optional; Number, Street Name, Type, and Suburb are mandatory
+            mark(otherNumInput, otherNumInput && otherNumInput.value.trim() !== "");
+            mark(otherStreetInput, otherStreetInput && otherStreetInput.value.trim() !== "");
+            mark(otherTypeSelect, otherTypeSelect && otherTypeSelect.value !== "");
+            mark(otherSuburbInput, otherSuburbInput && otherSuburbInput.value.trim() !== "");
+        }
+
         mark(regoInput, regoInput && regoInput.value.trim() !== "");
         mark(makeSelect, makeSelect && makeSelect.value !== "");
         if (makeSelect && makeSelect.value === "Other") {
@@ -811,7 +924,6 @@
     // 1. GHOST ALIGNMENT & NATIVE COMPARISON
     // ============================================================
     async function resolveLocalMarkPhoto(rego) {
-        // When online, prefer the current server Drive photo from Run/URL (which updates if marked twice) over stale IndexedDB cache
         if (navigator.onLine && cachedMarkImageUrl && !cachedMarkImageUrl.startsWith('data:image')) {
             return cachedMarkImageUrl;
         }
@@ -1371,7 +1483,7 @@
     // ============================================================
     // 3. STORAGE & SUBMISSION
     // ============================================================
-   submitBtn.addEventListener('click', (e) => {
+    submitBtn.addEventListener('click', (e) => {
         e.preventDefault();
         if (!validateForm() || isSubmitting) return;
 
@@ -1385,12 +1497,43 @@
         const finalMake = makeSelect.value === "Other" ? makeOtherInput.value.trim() : makeSelect.value;
         const finalColour = colourSelect.value === "Other" ? colourOtherInput.value.trim() : colourSelect.value;
         const compB64 = localStorage.getItem('pending_comp_' + rego) || (initialLoadedRego ? localStorage.getItem('pending_comp_' + initialLoadedRego) : '') || "";
-        const propName = propertySelect.value || targetProperty || 'GENERAL';
+
+        const isAdhocOther = (propertySelect.value === "__OTHER__");
+        let propName = propertySelect.value || targetProperty || 'GENERAL';
+        let resolvedPropAddress = propName;
+        let adhocStreet = "";
+        let adhocSuburb = "";
+
+        if (isAdhocOther) {
+            const numClean = otherNumInput.value.trim();
+            const stNameClean = toTitleCaseWords(otherStreetInput.value);
+            const stTypeClean = otherTypeSelect.value;
+            adhocSuburb = toTitleCaseWords(otherSuburbInput.value);
+            adhocStreet = `${numClean} ${stNameClean} ${stTypeClean}`.trim();
+            resolvedPropAddress = `${adhocStreet}, ${adhocSuburb}`;
+            const complexClean = otherComplexInput.value.trim();
+            // Col A uses Complex Name if entered, otherwise defaults cleanly to the abbreviated street address
+            propName = complexClean ? complexClean : adhocStreet;
+        } else {
+            try {
+                const cachedProps = JSON.parse(localStorage.getItem('cached_properties') || '[]');
+                const matchedProp = cachedProps.find(p => p && p.name && p.name.toUpperCase() === propName.toUpperCase());
+                if (matchedProp && matchedProp.policelinkAddress) {
+                    resolvedPropAddress = matchedProp.policelinkAddress;
+                }
+            } catch(err) {}
+        }
+
+        const towId = 'TOW_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
 
         const payload = {
-            id: 'TOW_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+            id: towId,
             action: 'log_tow',
             property: propName,
+            isAdhocOther: isAdhocOther,
+            adhocStreet: adhocStreet,
+            adhocSuburb: adhocSuburb,
+            policelinkAddress: resolvedPropAddress,
             origRego: initialLoadedRego || rego,
             rego: rego,
             state: stateSelect.value,
@@ -1406,16 +1549,6 @@
             inventory: document.getElementById('inventoryInput') ? document.getElementById('inventoryInput').value.trim() : "",
             timestamp: new Date().toISOString()
         };
-
-        // Resolve shortform property address for QPS Geocoder
-        let resolvedPropAddress = propName;
-        try {
-            const cachedProps = JSON.parse(localStorage.getItem('cached_properties') || '[]');
-            const matchedProp = cachedProps.find(p => p && p.name && p.name.toUpperCase() === propName.toUpperCase());
-            if (matchedProp && matchedProp.policelinkAddress) {
-                resolvedPropAddress = matchedProp.policelinkAddress;
-            }
-        } catch(err) {}
 
         const nowD = new Date();
         const plDate = String(nowD.getDate()).padStart(2, '0') + '/' + String(nowD.getMonth() + 1).padStart(2, '0') + '/' + nowD.getFullYear();
@@ -1434,6 +1567,7 @@
             model: modelInput.value.trim(),
             colour: finalColour || 'White',
             bodyType: bodyTypeSelect.value || 'Sedan',
+            waitForTowId: isAdhocOther ? towId : "",
             inFlightAt: 0
         };
 
@@ -1457,16 +1591,15 @@
             if (initialLoadedRego) localStorage.removeItem('pending_comp_' + initialLoadedRego);
         } catch(err) {}
 
-        // 1. Save full payload (with ALL condition photos) to IndexedDB & sync immediately
+        // 1. Queue Policelink Bot job (if OTHER was selected, waitForTowId holds the bot until log_tow finishes writing Prop & Yard logs)
+        queuePolicelinkBot(plPayload);
+
+        // 2. Save full payload to IndexedDB & sync immediately
         saveToOfflineQueue(payload).then(() => {
             syncPendingTowsInBackground();
         });
-
-        // 2. Fire Policelink Bot non-blocking in background
-        queuePolicelinkBot(plPayload);
         
-        // If online, process PL queue immediately. If offline, the queue stores it safely.
-        if (navigator.onLine) {
+        if (navigator.onLine && !isAdhocOther) {
             processPolicelinkBotQueue();
         }
 
@@ -1476,10 +1609,8 @@
     });
     
     async function saveToOfflineQueue(payload) {
-        // Store full payload (ALL condition photos + comparison photo) in IndexedDB
         const savedInDb = await TowingDB.put('tow_queue', payload);
         if (!savedInDb) {
-            // Fallback to localStorage only if IndexedDB is blocked
             try {
                 let queue = [];
                 try { queue = JSON.parse(localStorage.getItem('tow_offline_queue') || "[]"); } catch(e){}
@@ -1535,8 +1666,12 @@
                 const resJson = await res.json();
                 if (resJson && resJson.status === "SUCCESS") {
                     await removeFromOfflineQueue(item.id);
+                    if (item.isAdhocOther) {
+                        loadProperties(); // Refresh dropdown cache with the newly added property
+                    }
                     statusDiv.style.color = "#00e676";
                     statusDiv.innerText = "✔ BASEMENT TOW SYNCED TO MASTER LOG";
+                    processPolicelinkBotQueue(); // Immediately release any held OTHER Policelink Bot job now that Prop & Yard logs are populated
                     await new Promise(r => setTimeout(r, 2000));
                 } else {
                     statusDiv.style.color = "#ff1744";
@@ -1581,8 +1716,18 @@
         } catch(e) {}
     }
 
+    async function isTowStillQueued(towId) {
+        if (!towId) return false;
+        const dbRec = await TowingDB.get('tow_queue', towId);
+        if (dbRec) return true;
+        try {
+            const lsQueue = JSON.parse(localStorage.getItem('tow_offline_queue') || "[]");
+            if (lsQueue.some(item => item.id === towId)) return true;
+        } catch(e) {}
+        return false;
+    }
+
     async function savePlStatusToYardLog(rego, refStatus) {
-        // Retry up to 4 times (3s apart) in case Yard_Log row is still being written
         for (let attempt = 0; attempt < 4; attempt++) {
             try {
                 const res = await fetch(GOOGLE_SCRIPT_URL, {
@@ -1615,8 +1760,12 @@
 
         for (let i = 0; i < plQueue.length; i++) {
             const job = plQueue[i];
-            // Skip if another tab/reload started this job within the last 45 seconds
             if (job.inFlightAt && (Date.now() - job.inFlightAt) < 45000) continue;
+
+            // ONLY when OTHER was selected: wait until log_tow finishes writing the Properties & Yard_Log rows before firing the PL Bot
+            if (job.waitForTowId && await isTowStillQueued(job.waitForTowId)) {
+                continue;
+            }
 
             try {
                 job.inFlightAt = Date.now();
@@ -1637,13 +1786,11 @@
                     throw new Error((result && result.error) || "Bot error");
                 }
             } catch(err) {
-                // If aborted due to page navigation, network loss, or timeout, leave in queue to safely retry on surface
                 if (err && err.name === 'AbortError' || document.visibilityState === 'hidden' || !navigator.onLine || err.message.includes('fetch')) {
                     job.inFlightAt = 0;
                     localStorage.setItem('pl_bot_queue', JSON.stringify(plQueue));
                     break;
                 }
-                // True terminal server rejection (not a network issue) -> flag FAILED_1 for Yard manual fallback
                 removePolicelinkJob(job.id);
                 await savePlStatusToYardLog(job.rego, "FAILED_1");
             }
@@ -1651,10 +1798,22 @@
 
         isProcessingPlQueue = false;
     }
+
     function resetTowForm() {
         if (noPassConfirmed) toggleNoPassConfirm();
         isSubmitting = false;
         initialLoadedRego = "";
+
+        if (propertySelect.value === "__OTHER__") {
+            propertySelect.selectedIndex = 0;
+            otherComplexInput.value = "";
+            otherNumInput.value = "";
+            otherStreetInput.value = "";
+            otherTypeSelect.selectedIndex = 0;
+            otherSuburbInput.value = "";
+            checkPropertyOther(propertySelect);
+        }
+
         regoInput.value = "";
         modelInput.value = "";
         makeSelect.selectedIndex = 0;
