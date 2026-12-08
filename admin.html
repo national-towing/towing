@@ -8,8 +8,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>ADMIN</title>
     
-    <link rel="apple-touch-icon" href="icon-mark.png?v=1007">
-    <link rel="icon" type="image/png" href="icon-mark.png?v=1007">
+    <link rel="apple-touch-icon" href="icon-mark.png?v=1008">
+    <link rel="icon" type="image/png" href="icon-mark.png?v=1008">
 
     <style>
         :root {
@@ -113,9 +113,15 @@
         .f-input { width: 100%; height: 44px; background: #242424; border: 1px solid #444; border-radius: 8px; padding: 0 12px; color: #fff; font-size: 15px; font-weight: 700; outline: none; transition: border-color 0.15s, box-shadow 0.15s; }
         .f-input::placeholder { color: #777; font-weight: 600; }
         .f-input:focus { border-color: var(--c-admin); }
+        .f-input.unselected { color: #777; font-weight: 600; }
+        .f-input option { background: #242424; color: #fff; font-weight: 700; }
         .f-input.field-missing { border: 2px solid #ffab00; background: #262116; }
         .f-input.field-valid { border: 1.5px solid #00e676; background: #1b261f; }
         .f-rego { font-family: monospace; font-size: 20px; text-transform: uppercase; }
+
+        /* Structured Address Grid for Tow Consent */
+        .tc-addr-row-3 { display: grid; grid-template-columns: 1.05fr 2.15fr 1.1fr; gap: 6px; }
+        .tc-addr-row-sub { display: grid; grid-template-columns: 2.2fr 1fr; gap: 6px; }
 
         /* Calendar Date Picker Overlay (Effective & Expiry Dates) */
         .date-picker-box { position: relative; width: 100%; height: 44px; background: #242424; border: 1px solid #444; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px 0 12px; }
@@ -250,10 +256,49 @@
             <input type="text" id="tcPropertyOwner" class="f-input field-missing" oninput="validateTowConsent()">
         </div>
 
-        <!-- LINE 3: Property Address (Mandatory, no placeholder) -->
-        <div class="f-field">
-            <label class="f-label req-lbl" id="lblPropAddress">Property Address *</label>
-            <input type="text" id="tcPropAddress" class="f-input field-missing" oninput="validateTowConsent()">
+        <!-- LINE 3: Structured Property Address (Number | Street Name | Type + Suburb | Postcode) -->
+        <div class="tc-addr-row-3">
+            <div class="f-field">
+                <label class="f-label req-lbl" id="lblStreetNum">Number *</label>
+                <input type="text" id="tcStreetNum" class="f-input field-missing" placeholder="eg. 121" oninput="validateTowConsent()">
+            </div>
+            <div class="f-field">
+                <label class="f-label req-lbl" id="lblStreetName">Street Name *</label>
+                <input type="text" id="tcStreetName" class="f-input field-missing" placeholder="Name" oninput="validateTowConsent()">
+            </div>
+            <div class="f-field">
+                <label class="f-label req-lbl" id="lblStreetType">Type *</label>
+                <select id="tcStreetType" class="f-input unselected field-missing" onchange="syncStreetTypeColor(); validateTowConsent()">
+                    <option value="" disabled selected>Type</option>
+                    <option value="Dr">Dr</option>
+                    <option value="St">St</option>
+                    <option value="Pde">Pde</option>
+                    <option value="Hwy">Hwy</option>
+                    <option value="Ave">Ave</option>
+                    <option value="Cres">Cres</option>
+                    <option value="Rd">Rd</option>
+                    <option value="Ct">Ct</option>
+                    <option value="Pl">Pl</option>
+                    <option value="Blvd">Blvd</option>
+                    <option value="Cct">Cct</option>
+                    <option value="Tce">Tce</option>
+                    <option value="Esp">Esp</option>
+                    <option value="Ln">Ln</option>
+                    <option value="Cl">Cl</option>
+                    <option value="Way">Way</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="tc-addr-row-sub">
+            <div class="f-field">
+                <label class="f-label req-lbl" id="lblSuburb">Suburb *</label>
+                <input type="text" id="tcSuburb" class="f-input field-missing" placeholder="Suburb" oninput="validateTowConsent()">
+            </div>
+            <div class="f-field">
+                <label class="f-label">Postcode</label>
+                <input type="tel" id="tcPostcode" class="f-input" placeholder="4215" maxlength="4">
+            </div>
         </div>
 
         <!-- DECLARATION & SIGNATORY DETAILS -->
@@ -368,6 +413,19 @@
     const sigState = {
         owner: { canvas: null, ctx: null, drawing: false, hasInk: false, locked: false }
     };
+
+    function toTitleCaseWords(str) {
+        return String(str || "").trim().replace(/\s+/g, " ").split(" ").map(w => {
+            if (!w) return "";
+            return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+        }).join(" ");
+    }
+
+    function syncStreetTypeColor() {
+        const sel = document.getElementById('tcStreetType');
+        if (!sel) return;
+        sel.classList.toggle('unselected', !sel.value);
+    }
 
     function getTodayISO() {
         const now = new Date();
@@ -520,7 +578,14 @@
         syncExpiryDateDisplay();
 
         document.getElementById('tcPropertyOwner').value = "";
-        document.getElementById('tcPropAddress').value = "";
+        document.getElementById('tcStreetNum').value = "";
+        document.getElementById('tcStreetName').value = "";
+        const stType = document.getElementById('tcStreetType');
+        stType.selectedIndex = 0;
+        syncStreetTypeColor();
+        document.getElementById('tcSuburb').value = "";
+        document.getElementById('tcPostcode').value = "";
+
         document.getElementById('tcOwnerRepName').value = "";
         document.getElementById('tcOwnerPosition').value = "";
         document.getElementById('tcOwnerPhone').value = "";
@@ -534,7 +599,10 @@
     function validateTowConsent() {
         const reqPairs = [
             { inp: 'tcPropertyOwner', lbl: 'lblPropertyOwner' },
-            { inp: 'tcPropAddress',   lbl: 'lblPropAddress' },
+            { inp: 'tcStreetNum',     lbl: 'lblStreetNum' },
+            { inp: 'tcStreetName',    lbl: 'lblStreetName' },
+            { inp: 'tcStreetType',    lbl: 'lblStreetType' },
+            { inp: 'tcSuburb',        lbl: 'lblSuburb' },
             { inp: 'tcOwnerRepName',  lbl: 'lblOwnerRepName' },
             { inp: 'tcOwnerPhone',    lbl: 'lblOwnerPhone' }
         ];
@@ -682,13 +750,18 @@
 
     async function submitTowConsentForm() {
         const propOwner = document.getElementById('tcPropertyOwner').value.trim();
-        const propAddress = document.getElementById('tcPropAddress').value.trim();
+        const stNum = document.getElementById('tcStreetNum').value.trim();
+        const stName = toTitleCaseWords(document.getElementById('tcStreetName').value);
+        const stType = document.getElementById('tcStreetType').value;
+        const suburb = toTitleCaseWords(document.getElementById('tcSuburb').value);
+        const postcode = document.getElementById('tcPostcode').value.replace(/\D/g, '').trim();
+
         const ownerRepName = document.getElementById('tcOwnerRepName').value.trim();
         const ownerPosition = document.getElementById('tcOwnerPosition').value.trim();
         const ownerPhone = document.getElementById('tcOwnerPhone').value.trim();
         const ownerEmail = document.getElementById('tcOwnerEmail').value.trim();
 
-        if (!propOwner || !propAddress || !ownerRepName || !ownerPhone) {
+        if (!propOwner || !stNum || !stName || !stType || !suburb || !ownerRepName || !ownerPhone) {
             alert("Please complete all highlighted mandatory fields.");
             return;
         }
@@ -696,6 +769,11 @@
             alert("Please sign and tap CONFIRM SIGNATURE before submitting.");
             return;
         }
+
+        const streetCombined = `${stNum} ${stName} ${stType}`.trim();
+        const propAddress = postcode
+            ? `${streetCombined}, ${suburb} QLD ${postcode}`
+            : `${streetCombined}, ${suburb} QLD`;
 
         const btn = document.getElementById('btnSubmitTowCon');
         btn.disabled = true;
