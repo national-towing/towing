@@ -1,4 +1,4 @@
-const CACHE_NAME = 'towing-app-shell-v80009';
+const CACHE_NAME = 'towing-app-shell-v80010';
 const APP_SHELL = [
   './',
   './mark.html',
@@ -52,12 +52,14 @@ self.addEventListener('fetch', (event) => {
       let settled = false;
       const timer = setTimeout(() => {
         if (!settled) {
-          settled = true;
           caches.match(req, { ignoreSearch: true }).then((cached) => {
-            if (cached) resolve(cached);
+            if (cached && !settled) {
+              settled = true;
+              resolve(cached);
+            }
           });
         }
-      }, 3000);
+      }, 1800);
 
       fetch(req)
         .then((networkRes) => {

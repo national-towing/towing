@@ -553,6 +553,7 @@
     let conditionPhotos = [];
     let isSubmitting = false;
     let targetProperty = "";
+    let rawTargetPropertyLabel = "";
     let initialLoadedRego = "";
     let cachedMarkImageUrl = "";
     let cachedMarkedTimestamp = "";
@@ -597,8 +598,8 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-        loadProperties();
         readUrlParamsAndPopulate();
+        loadProperties();
         checkExistingCompPhoto();
         setupLiveValidation();
         syncDropdownColors();
@@ -657,7 +658,10 @@
         const shouldOpenComp = params.get('openComp') === "1";
 
         if (urlRego) { regoInput.value = urlRego; initialLoadedRego = urlRego; }
-        if (urlProp) targetProperty = decodeURIComponent(urlProp).toUpperCase();
+        if (urlProp) {
+            rawTargetPropertyLabel = decodeURIComponent(urlProp).trim();
+            targetProperty = rawTargetPropertyLabel.toUpperCase();
+        }
         if (urlImg) cachedMarkImageUrl = decodeURIComponent(urlImg);
         if (urlMkd) cachedMarkedTimestamp = decodeURIComponent(urlMkd);
 
@@ -815,20 +819,32 @@
         if (prevSelected === "__OTHER__") otherTopOpt.selected = true;
         propertySelect.appendChild(otherTopOpt);
 
+        let matchedTarget = false;
         if (Array.isArray(data)) {
             data.forEach(p => {
-                const propName = (typeof p === 'object' && p !== null) ? (p.name || p.property || p[0] || Object.values(p)[0]) : p;
-                if (propName && String(propName).trim().toUpperCase() !== "OTHER") {
+                const rawName = (typeof p === 'object' && p !== null) ? (p.name || p.property || p[0] || Object.values(p)[0]) : p;
+                const propName = String(rawName || '').trim();
+                if (propName && propName.toUpperCase() !== "OTHER") {
                     const opt = document.createElement('option');
                     opt.value = propName; opt.innerText = propName;
-                    if (prevSelected && prevSelected === propName) {
+                    if (prevSelected && prevSelected.trim().toUpperCase() === propName.toUpperCase()) {
                         opt.selected = true;
+                        matchedTarget = true;
                     } else if (!prevSelected && targetProperty && propName.toUpperCase() === targetProperty) {
                         opt.selected = true;
+                        matchedTarget = true;
                     }
                     propertySelect.appendChild(opt);
                 }
             });
+        }
+
+        if (!matchedTarget && !prevSelected && rawTargetPropertyLabel && rawTargetPropertyLabel.toUpperCase() !== "OTHER") {
+            const fallbackOpt = document.createElement('option');
+            fallbackOpt.value = rawTargetPropertyLabel;
+            fallbackOpt.innerText = rawTargetPropertyLabel;
+            fallbackOpt.selected = true;
+            propertySelect.appendChild(fallbackOpt);
         }
 
         checkPropertyOther(propertySelect);
@@ -924,14 +940,12 @@
     // 1. GHOST ALIGNMENT & NATIVE COMPARISON
     // ============================================================
     async function resolveLocalMarkPhoto(rego) {
-        if (navigator.onLine && cachedMarkImageUrl && !cachedMarkImageUrl.startsWith('data:image')) {
-            return cachedMarkImageUrl;
-        }
         if (cachedMarkImageUrl && cachedMarkImageUrl.startsWith('data:image')) {
             return cachedMarkImageUrl;
         }
         const cleanR = String(rego || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
         const cleanInit = String(initialLoadedRego || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        // ALWAYS prefer local IndexedDB / offline mark cache FIRST — immune to 1-bar zombie basement reception
         if (cleanR) {
             const cachedRec = await TowingDB.get('mark_photos', cleanR);
             if (cachedRec && cachedRec.dataUrl) {
@@ -962,18 +976,46 @@
 
     async function openComparisonWorkflow() {
         const rego = regoInput.value.trim().toUpperCase() || "VEHICLE";
+        const cleanR = rego.replace(/[^A-Z0-9]/g, '');
         document.getElementById('modalRegoTitle').innerText = `${rego} - ALIGN & VERIFY`;
 
         const resolvedSrc = await resolveLocalMarkPhoto(rego);
 
         if (resolvedSrc) {
+            ghostImage.onload = function() {
+                ghostImage.style.display = "block";
+                // Opportunistically cache remote mark photo into IndexedDB once loaded
+                if (!ghostImage.src.startsWith('data:image') && cleanR && ghostImage.naturalWidth > 0) {
+                    try {
+                        const maxD = 640;
+                        let w = ghostImage.naturalWidth, h = ghostImage.naturalHeight;
+                        if (w > h) { if (w > maxD) { h = Math.round((h * maxD) / w); w = maxD; } }
+                        else { if (h > maxD) { w = Math.round((w * maxD) / h); h = maxD; } }
+                        const c = document.createElement('canvas');
+                        c.width = w; c.height = h;
+                        c.getContext('2d').drawImage(ghostImage, 0, 0, w, h);
+                        const dUrl = c.toDataURL('image/jpeg', 0.72);
+                        if (dUrl.startsWith('data:image')) {
+                            cachedMarkImageUrl = dUrl;
+                            TowingDB.put('mark_photos', { rego: cleanR, dataUrl: dUrl, ts: Date.now() });
+                        }
+                    } catch(e) {}
+                }
+            };
+            ghostImage.onerror = function() {
+                ghostImage.style.display = "none";
+            };
+
             if (resolvedSrc.startsWith('data:image')) {
+                ghostImage.removeAttribute('crossorigin');
                 ghostImage.src = resolvedSrc;
+                ghostImage.style.display = "block";
             } else {
+                ghostImage.crossOrigin = "anonymous";
                 const driveIdMatch = resolvedSrc.match(/[-\w]{25,}/);
                 ghostImage.src = driveIdMatch ? "https://lh3.googleusercontent.com/d/" + driveIdMatch[0] : resolvedSrc;
+                ghostImage.style.display = "block";
             }
-            ghostImage.style.display = "block";
         } else {
             ghostImage.style.display = "none";
         }
@@ -1026,12 +1068,25 @@
         }
     }
 
-    function snapLiveGhostPhoto() {
+    async function snapLiveGhostPhoto() {
         statusDiv.style.color = "#ffab00";
         statusDiv.innerText = "⚡ FREEZING & STITCHING SIDE-BY-SIDE...";
 
-        const vW = overlayVideo.videoWidth || 1280;
-        const vH = overlayVideo.videoHeight || 720;
+        // Wait up to 900ms if camera stream just opened via openComp=1 and first frame dimensions aren't ready yet
+        let waitTries = 0;
+        while ((!overlayVideo.videoWidth || overlayVideo.readyState < 2) && waitTries < 9) {
+            await new Promise(r => setTimeout(r, 100));
+            waitTries++;
+        }
+
+        if (!overlayVideo.videoWidth || overlayVideo.readyState < 2) {
+            statusDiv.style.color = "#ffab00";
+            statusDiv.innerText = "📷 CAMERA STILL WARMING UP — TAP AGAIN";
+            return;
+        }
+
+        const vW = overlayVideo.videoWidth;
+        const vH = overlayVideo.videoHeight;
         const canvas = document.createElement('canvas');
         canvas.width = vW;
         canvas.height = vH;
@@ -1132,12 +1187,27 @@
 
         const towImg = new Image();
         towImg.onload = function() {
-            if (markSrc) {
+            // If completely offline and markSrc is still an uncached remote URL, immediately stamp tow photo instead of hanging
+            if (markSrc && (markSrc.startsWith('data:') || navigator.onLine)) {
                 const markImg = new Image();
+                let stitchDone = false;
+                const markTimeout = !markSrc.startsWith('data:')
+                    ? setTimeout(() => {
+                        if (!stitchDone) {
+                            stitchDone = true;
+                            fallbackTowOnlyCanvas(towImg, towTime, callback);
+                        }
+                    }, 2500)
+                    : null;
+
                 if (!markSrc.startsWith('data:')) {
                     markImg.crossOrigin = "anonymous";
                 }
                 markImg.onload = function() {
+                    if (stitchDone) return;
+                    stitchDone = true;
+                    if (markTimeout) clearTimeout(markTimeout);
+
                     const canvas = document.createElement('canvas');
                     canvas.width = 1200; canvas.height = 800;
                     const ctx = canvas.getContext('2d');
@@ -1166,6 +1236,9 @@
                     }
                 };
                 markImg.onerror = function() {
+                    if (stitchDone) return;
+                    stitchDone = true;
+                    if (markTimeout) clearTimeout(markTimeout);
                     fallbackTowOnlyCanvas(towImg, towTime, callback);
                 };
                 markImg.src = markSrc;
@@ -1777,7 +1850,22 @@
                     body: JSON.stringify(job),
                     keepalive: true
                 });
-                const result = await res.json();
+
+                // HTTP 502 / 503 / 504 means Tailscale Funnel is up while HP Mini bot process is asleep/rebooting — keep queued safely!
+                if ([502, 503, 504].includes(res.status)) {
+                    const tunnelErr = new Error("BOT_UNREACHABLE_" + res.status);
+                    tunnelErr.isTransient = true;
+                    throw tunnelErr;
+                }
+
+                let result = null;
+                try {
+                    result = await res.json();
+                } catch (parseErr) {
+                    const nonJsonErr = new Error("BOT_NON_JSON_" + res.status);
+                    nonJsonErr.isTransient = !res.ok;
+                    throw nonJsonErr;
+                }
 
                 if (result && result.success) {
                     removePolicelinkJob(job.id);
@@ -1786,7 +1874,14 @@
                     throw new Error((result && result.error) || "Bot error");
                 }
             } catch(err) {
-                if (err && err.name === 'AbortError' || document.visibilityState === 'hidden' || !navigator.onLine || err.message.includes('fetch')) {
+                const msg = String((err && err.message) || "");
+                const isNetworkOrBotDown =
+                    (err && (err.isTransient || err.name === 'AbortError' || err.name === 'TypeError')) ||
+                    document.visibilityState === 'hidden' ||
+                    !navigator.onLine ||
+                    /fetch|load failed|network|unreachable/i.test(msg);
+
+                if (isNetworkOrBotDown) {
                     job.inFlightAt = 0;
                     localStorage.setItem('pl_bot_queue', JSON.stringify(plQueue));
                     break;

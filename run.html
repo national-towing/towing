@@ -38,6 +38,12 @@
         .header-box h1 { margin: 0; font-size: 38px; font-weight: 900; color: var(--c-run); letter-spacing: 2px; text-align: center; line-height: 1.2; padding-top: 4px; }
         .icon-btn { position: absolute; right: 0; background: #2a2a2a; border: 1px solid #444; border-radius: 10px; font-size: 18px; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #fff; }
         .icon-btn:active { transform: scale(0.9); }
+        .bot-badge { position: absolute; left: 0; height: 32px; padding: 0 9px; border-radius: 8px; font-size: 11px; font-weight: 900; letter-spacing: 0.5px; display: flex; align-items: center; gap: 4px; cursor: pointer; border: 1.5px solid #444; background: #1e1e1e; color: #888; user-select: none; }
+        .bot-badge:active { transform: scale(0.94); }
+        .bot-badge.bot-ok { background: #0d2818; border-color: #00e676; color: #00e676; }
+        .bot-badge.bot-dry { background: #2a2212; border-color: #ffab00; color: #ffab00; }
+        .bot-badge.bot-off { background: #2a1215; border-color: #ff1744; color: #ff1744; }
+        .bot-badge.bot-net { background: #1e1e1e; border-color: #555; color: #aaa; }
 
         .nav-grid-3x2 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; max-width: 440px; margin: 0 auto 12px auto; flex-shrink: 0; }
         .nav-tile { height: 38px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 900; text-decoration: none; color: #000; text-transform: uppercase; letter-spacing: 0.5px; }
@@ -170,6 +176,7 @@
 <body>
 
 <div class="header-box">
+    <div class="bot-badge" id="botStatusBadge" onclick="checkPolicelinkBotHealth(true)" title="Policelink Bot Status">⏳ BOT</div>
     <h1>RUN</h1>
     <div class="icon-btn" id="refreshBtn">🔄</div>
 </div>
@@ -309,8 +316,75 @@
         } catch(e) {}
     }
 
+    const BOT_HEALTH_URL = "https://ashmorehomeserver.tail394009.ts.net/health";
+    let lastBotState = { state: 'checking', detail: 'Checking Policelink Bot...' };
+
+    async function checkPolicelinkBotHealth(showPopup = false) {
+        const badge = document.getElementById('botStatusBadge');
+        if (!badge) return;
+
+        if (!navigator.onLine) {
+            badge.className = 'bot-badge bot-net';
+            badge.innerText = '⚡ NO NET';
+            lastBotState = { state: 'nonet', detail: 'Phone is offline (no cellular/Wi-Fi signal). Tows & PL jobs will queue locally.' };
+            if (showPopup) alert(lastBotState.detail);
+            return;
+        }
+
+        if (showPopup) {
+            badge.className = 'bot-badge';
+            badge.innerText = '⏳ BOT...';
+        }
+
+        try {
+            const controller = new AbortController();
+            const tId = setTimeout(() => controller.abort(), 4500);
+            const res = await fetch(BOT_HEALTH_URL + "?_t=" + Date.now(), {
+                method: 'GET',
+                cache: 'no-store',
+                signal: controller.signal
+            });
+            clearTimeout(tId);
+
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+
+            if (data && data.ok) {
+                if (data.mode === 'DRY_RUN') {
+                    badge.className = 'bot-badge bot-dry';
+                    badge.innerText = '🧪 DRY';
+                    lastBotState = { state: 'dry', detail: 'Policelink Bot is ONLINE in DRY-RUN mode (stops before final QPS Submit).' };
+                } else {
+                    badge.className = 'bot-badge bot-ok';
+                    badge.innerText = '✔ BOT';
+                    lastBotState = { state: 'ok', detail: 'Policelink Bot is ONLINE (LIVE MODE) on HP Mini Server.' };
+                }
+            } else {
+                throw new Error('Invalid health payload');
+            }
+        } catch (err) {
+            if (!navigator.onLine) {
+                badge.className = 'bot-badge bot-net';
+                badge.innerText = '⚡ NO NET';
+                lastBotState = { state: 'nonet', detail: 'Phone is offline. Tows & PL jobs will queue locally.' };
+            } else {
+                badge.className = 'bot-badge bot-off';
+                badge.innerText = '✖ BOT OFF';
+                lastBotState = { state: 'off', detail: 'Policelink Bot UNREACHABLE on HP Mini Server (ashmorehomeserver). Check RDC / PM2.' };
+            }
+        }
+
+        if (showPopup) alert(lastBotState.detail);
+    }
+
     window.addEventListener('load', () => {
         loadTowRun();
+        checkPolicelinkBotHealth(false);
+        setInterval(() => checkPolicelinkBotHealth(false), 60000);
+    });
+    window.addEventListener('online', () => { checkPolicelinkBotHealth(false); loadTowRun(); });
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkPolicelinkBotHealth(false);
     });
 
     document.getElementById('refreshBtn').addEventListener('click', () => {
@@ -319,6 +393,7 @@
         localStorage.removeItem('towed_blacklist');
         localStorage.removeItem('cached_run_data');
         document.getElementById('runContainer').innerHTML = "<div class='empty-msg'>REFRESHING...</div>";
+        checkPolicelinkBotHealth(false);
         loadTowRun();
     });
 
@@ -361,37 +436,118 @@
         return list;
     }
 
-    async function precacheRunMarkPhotos(items) {
-        if (!Array.isArray(items)) return;
-        for (let i = 0; i < items.length; i++) {
-            const item = items[i];
-            const cleanR = String(item.rego || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-            const rawUrl = item.imageUrl || item.image || "";
-            if (!cleanR || !rawUrl) continue;
-            if (rawUrl.startsWith('data:image')) {
-                await TowingDB.put('mark_photos', { rego: cleanR, dataUrl: rawUrl, ts: Date.now() });
-                continue;
-            }
-            const existing = await TowingDB.get('mark_photos', cleanR);
-            if (existing && existing.dataUrl && (Date.now() - (existing.ts || 0)) < 24 * 60 * 60 * 1000) continue;
+    function downscaleImgElementToDataUrl(imgEl, maxDim = 640, quality = 0.72) {
+        try {
+            const w0 = imgEl.naturalWidth || imgEl.width;
+            const h0 = imgEl.naturalHeight || imgEl.height;
+            if (!w0 || !h0) return "";
+            let w = w0, h = h0;
+            if (w > h) { if (w > maxDim) { h = Math.round((h * maxDim) / w); w = maxDim; } }
+            else { if (h > maxDim) { w = Math.round((w * maxDim) / h); h = maxDim; } }
+            const c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            c.getContext('2d').drawImage(imgEl, 0, 0, w, h);
+            return c.toDataURL('image/jpeg', quality);
+        } catch(e) { return ""; }
+    }
 
-            const driveIdMatch = rawUrl.match(/[-\w]{25,}/);
-            const fetchUrl = driveIdMatch ? ("https://lh3.googleusercontent.com/d/" + driveIdMatch[0]) : rawUrl;
+    function fetchAndDownscaleMarkUrl(fetchUrl) {
+        return new Promise((resolve) => {
+            const img = new Image();
+            img.crossOrigin = "anonymous";
+            let done = false;
+            const finish = (val) => { if (!done) { done = true; clearTimeout(timer); resolve(val); } };
+            const timer = setTimeout(() => finish(""), 7000);
+            img.onload = () => {
+                const dUrl = downscaleImgElementToDataUrl(img, 640, 0.72);
+                finish(dUrl);
+            };
+            img.onerror = () => finish("");
+            img.src = fetchUrl;
+        });
+    }
+
+    async function cacheSingleCarMarkPhoto(item) {
+        const cleanR = String(item.rego || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const rawUrl = item.imageUrl || item.image || "";
+        if (!cleanR || !rawUrl) return;
+        if (rawUrl.startsWith('data:image')) {
+            await TowingDB.put('mark_photos', { rego: cleanR, dataUrl: rawUrl, ts: Date.now() });
+            return;
+        }
+        const existing = await TowingDB.get('mark_photos', cleanR);
+        if (existing && existing.dataUrl && (Date.now() - (existing.ts || 0)) < 24 * 60 * 60 * 1000) return;
+
+        const driveIdMatch = rawUrl.match(/[-\w]{25,}/);
+        const fetchUrl = driveIdMatch ? ("https://lh3.googleusercontent.com/d/" + driveIdMatch[0]) : rawUrl;
+
+        // Fast path 1: Image element + canvas downscale (~45KB per car)
+        let dataUrl = await fetchAndDownscaleMarkUrl(fetchUrl);
+
+        // Fallback path 2: fetch blob directly if Image element missed
+        if (!dataUrl) {
             try {
                 const resp = await fetch(fetchUrl);
-                if (!resp.ok) continue;
-                const blob = await resp.blob();
-                const dataUrl = await new Promise((resolve) => {
-                    const reader = new FileReader();
-                    reader.onloadend = () => resolve(reader.result || "");
-                    reader.onerror = () => resolve("");
-                    reader.readAsDataURL(blob);
-                });
-                if (dataUrl && String(dataUrl).startsWith('data:image')) {
-                    await TowingDB.put('mark_photos', { rego: cleanR, dataUrl: dataUrl, ts: Date.now() });
+                if (resp.ok) {
+                    const blob = await resp.blob();
+                    dataUrl = await new Promise((res) => {
+                        const reader = new FileReader();
+                        reader.onloadend = () => res(reader.result || "");
+                        reader.onerror = () => res("");
+                        reader.readAsDataURL(blob);
+                    });
                 }
             } catch(e) {}
         }
+
+        if (dataUrl && String(dataUrl).startsWith('data:image')) {
+            await TowingDB.put('mark_photos', { rego: cleanR, dataUrl: dataUrl, ts: Date.now() });
+        }
+    }
+
+    async function precacheRunMarkPhotos(items) {
+        if (!Array.isArray(items) || items.length === 0) return;
+        // Prioritise cars without active passes / oldest marks first so READY tow candidates cache within 1-2s
+        const prioritized = items.slice().sort((a, b) => {
+            const pA = String(a.pass || 'NO').toUpperCase() === 'YES' ? 1 : 0;
+            const pB = String(b.pass || 'NO').toUpperCase() === 'YES' ? 1 : 0;
+            if (pA !== pB) return pA - pB;
+            return (Number(a.rawExpiryMs) || 0) - (Number(b.rawExpiryMs) || 0);
+        });
+
+        const concurrency = 4;
+        let idx = 0;
+        async function worker() {
+            while (idx < prioritized.length) {
+                const current = prioritized[idx++];
+                await cacheSingleCarMarkPhoto(current);
+            }
+        }
+        const workers = [];
+        for (let w = 0; w < Math.min(concurrency, prioritized.length); w++) {
+            workers.push(worker());
+        }
+        await Promise.all(workers);
+    }
+
+    async function hydrateTileThumbFromOfflineDB(imgEl, rego) {
+        if (!imgEl || !rego) return;
+        const cleanR = String(rego).trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const rec = await TowingDB.get('mark_photos', cleanR);
+        if (rec && rec.dataUrl) {
+            imgEl.src = rec.dataUrl;
+        }
+    }
+
+    function opportunisticCacheLoadedThumb(imgEl, rego) {
+        if (!imgEl || !rego) return;
+        const cleanR = String(rego).trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (!cleanR || (imgEl.src && imgEl.src.startsWith('data:image'))) return;
+        TowingDB.get('mark_photos', cleanR).then(existing => {
+            if (existing && existing.dataUrl && (Date.now() - (existing.ts || 0)) < 24 * 60 * 60 * 1000) return;
+            const dUrl = downscaleImgElementToDataUrl(imgEl, 640, 0.72);
+            if (dUrl) TowingDB.put('mark_photos', { rego: cleanR, dataUrl: dUrl, ts: Date.now() });
+        }).catch(() => {});
     }
 
     async function loadTowRun() {
@@ -596,8 +752,10 @@
 
             const driveId = car.imageUrl ? (car.imageUrl.match(/[-\w]{25,}/) || [''])[0] : '';
             const thumbUrl = driveId ? `https://lh3.googleusercontent.com/d/${driveId}` : (car.imageUrl || '');
+            const safeRegoAttr = String(car.rego || '').replace(/'/g, '');
+            const safePropAttr = String(car.property || '').replace(/'/g, '');
             const thumbHtml = thumbUrl 
-                ? `<img src="${thumbUrl}" class="run-tile-thumb" loading="lazy" onclick="event.stopPropagation(); openPhotoPreview('${car.rego}', '${car.property}', '${thumbUrl}')">`
+                ? `<img src="${thumbUrl}" data-rego="${safeRegoAttr}" crossorigin="anonymous" class="run-tile-thumb" loading="lazy" onload="opportunisticCacheLoadedThumb(this, '${safeRegoAttr}')" onerror="hydrateTileThumbFromOfflineDB(this, '${safeRegoAttr}')" onclick="event.stopPropagation(); openPhotoPreview('${safeRegoAttr}', '${safePropAttr}', this.src || '${thumbUrl}')">`
                 : `<div class="run-tile-thumb no-thumb" onclick="event.stopPropagation();">NO PIC</div>`;
 
             const tile = document.createElement('div');
@@ -632,7 +790,26 @@
         });
     }
 
-    function navigateToTow(car) {
+    async function navigateToTow(car) {
+        try {
+            const cleanR = String(car.rego || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (cleanR) {
+                const existing = await TowingDB.get('mark_photos', cleanR);
+                if (!existing || !existing.dataUrl) {
+                    const renderedImg = document.querySelector(`img.run-tile-thumb[data-rego="${cleanR}"]`) ||
+                                        Array.from(document.querySelectorAll('img.run-tile-thumb')).find(el => (el.getAttribute('data-rego') || '').replace(/[^A-Z0-9]/g, '') === cleanR);
+                    if (renderedImg) {
+                        if (renderedImg.src && renderedImg.src.startsWith('data:image')) {
+                            await TowingDB.put('mark_photos', { rego: cleanR, dataUrl: renderedImg.src, ts: Date.now() });
+                        } else if (renderedImg.complete && renderedImg.naturalWidth > 0) {
+                            const dUrl = downscaleImgElementToDataUrl(renderedImg, 640, 0.72);
+                            if (dUrl) await TowingDB.put('mark_photos', { rego: cleanR, dataUrl: dUrl, ts: Date.now() });
+                        }
+                    }
+                }
+            }
+        } catch(e) {}
+
         const q = new URLSearchParams({
             rego: car.rego || "",
             prop: car.property || "",
