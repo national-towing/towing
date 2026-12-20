@@ -116,6 +116,15 @@
     .btn-rel { background: var(--c-rel); color: #000; }
     .btn-rel:active { background: #00c853; }
 
+    /* 72h+ Long-Term Holding Tile & Focused Card Back Button */
+    .longterm-tile { background: var(--card-bg); border: 1px solid var(--border); border-left: 5px solid #ffab00; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+    .longterm-hdr { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 900; color: #ffab00; text-transform: uppercase; letter-spacing: 0.6px; padding-bottom: 4px; border-bottom: 1px solid #2c2c2c; }
+    .longterm-list { display: flex; flex-direction: column; gap: 7px; }
+    .longterm-link-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; background: #141414; border: 1.5px solid #3a3a3a; border-radius: 10px; padding: 11px 12px; color: #00b0ff; font-size: 14px; font-weight: 900; text-decoration: underline; letter-spacing: 0.3px; cursor: pointer; text-align: left; }
+    .longterm-link-btn:active { background: #1f364d; border-color: #00b0ff; transform: scale(0.98); }
+    .btn-back-yard { align-self: flex-start; background: #2a2a2a; border: 1px solid #444; color: #ffab00; font-size: 13px; font-weight: 900; padding: 9px 14px; border-radius: 10px; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; }
+    .btn-back-yard:active { transform: scale(0.96); }
+
     .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.88); z-index: 1000; align-items: center; justify-content: center; padding: 14px; overflow-y: auto; }
     .modal-box { background: #1c1c1c; border: 1.5px solid var(--border); border-radius: 16px; width: 100%; max-width: 440px; padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); }
     .modal-title { font-size: 18px; font-weight: 900; color: #fff; display: flex; justify-content: space-between; align-items: center; }
@@ -355,6 +364,7 @@
     let displayedInventory = [];
     let selectedVehicle = null;
     let availableProperties = [];
+    let focusedLongTermRego = (new URLSearchParams(window.location.search).get('rego') || '').trim().toUpperCase() || null;
 
     window.addEventListener('DOMContentLoaded', () => {
       fetchYardInventory();
@@ -375,6 +385,7 @@
 
     async function fetchYardInventory(forceClearBlacklist = false, silent = false) {
       if (forceClearBlacklist) {
+        focusedLongTermRego = null;
         try { localStorage.removeItem('released_blacklist'); } catch(e) {}
       }
       if (!silent) {
@@ -389,7 +400,7 @@
             const blacklist = JSON.parse(localStorage.getItem('released_blacklist') || "{}");
             const now = Date.now();
             for (const key in blacklist) {
-                if (now - blacklist[key] > 24 * 60 * 60 * 1000) delete blacklist[key];
+                if (now - blacklist[key] > 20 * 1000) delete blacklist[key];
             }
             localStorage.setItem('released_blacklist', JSON.stringify(blacklist));
             rawInventory = rawInventory.filter(v => !blacklist[v.rego]);
@@ -452,6 +463,160 @@
       return str;
     }
 
+    function getVehicleTowedTimestampMs(v) {
+      if (v && typeof v.towedTimestampMs === 'number' && v.towedTimestampMs > 0) {
+        return v.towedTimestampMs;
+      }
+      const now = new Date();
+      const raw = String((v && (v.rawTowedDate || v.towedTime)) || '').replace(/^Towed:\s*/i, '').trim();
+      if (raw) {
+        const clean = raw.replace(/^[A-Za-z]{3,9},?\s+/, '').trim();
+        const m = clean.match(/^(\d{1,2})[-/](\d{1,2})(?:[-/](\d{2,4}))?(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+        if (m) {
+          const day = parseInt(m[1], 10);
+          const mon = parseInt(m[2], 10) - 1;
+          let yr = now.getFullYear();
+          if (m[3]) {
+            yr = parseInt(m[3], 10);
+            if (yr < 100) yr += 2000;
+          } else if (now.getMonth() === 0 && mon === 11) {
+            yr -= 1;
+          }
+          const hh = m[4] ? parseInt(m[4], 10) : 0;
+          const mm = m[5] ? parseInt(m[5], 10) : 0;
+          const ss = m[6] ? parseInt(m[6], 10) : 0;
+          const d = new Date(yr, mon, day, hh, mm, ss);
+          if (!isNaN(d.getTime())) {
+            if (!m[3] && (d.getTime() - now.getTime()) > 48 * 60 * 60 * 1000) {
+              d.setFullYear(d.getFullYear() - 1);
+            }
+            return d.getTime();
+          }
+        }
+      }
+      if (v && v.policelinkDate) {
+        const pm = String(v.policelinkDate).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (pm) {
+          const tm = String(v.policelinkTime || '00:00:00').split(':');
+          const d2 = new Date(parseInt(pm[3], 10), parseInt(pm[2], 10) - 1, parseInt(pm[1], 10), parseInt(tm[0] || 0, 10), parseInt(tm[1] || 0, 10));
+          if (!isNaN(d2.getTime())) return d2.getTime();
+        }
+      }
+      return 0;
+    }
+
+    function isVehicleOver72Hours(v) {
+      const ms = getVehicleTowedTimestampMs(v);
+      if (!ms) return false;
+      return (Date.now() - ms) > (72 * 60 * 60 * 1000);
+    }
+
+    function openLongTermVehicleCard(rego) {
+      focusedLongTermRego = String(rego || '').trim().toUpperCase() || null;
+      renderCards(displayedInventory);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function closeLongTermVehicleCard() {
+      focusedLongTermRego = null;
+      if (window.history && window.history.replaceState && window.location.search.includes('rego=')) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+      renderCards(displayedInventory);
+    }
+
+    function createYardCardElement(v, idx) {
+      const card = document.createElement('div');
+      card.className = 'yard-card';
+      card.setAttribute('data-idx', String(idx));
+
+      const driveId = (v.imageUrl && v.imageUrl.match(/[-\w]{25,}/)) ? v.imageUrl.match(/[-\w]{25,}/)[0] : '';
+      const thumbContent = driveId 
+        ? `<img src="https://lh3.googleusercontent.com/d/${driveId}" 
+                class="thumb-img" 
+                loading="lazy" 
+                onerror="if (!this.dataset.tried) { this.dataset.tried=1; this.src='https://drive.google.com/thumbnail?id=${driveId}&sz=w300'; } else { this.parentElement.innerHTML='<div class=\\\'no-img\\\'>NO PHOTO</div>'; }" 
+                onclick="event.stopPropagation(); showLightbox('https://lh3.googleusercontent.com/d/${driveId}')">`
+        : `<div class="no-img">NO PHOTO</div>`;
+
+      const cleanTel = v.callerPhone ? String(v.callerPhone).replace(/[^\d+]/g, '') : '';
+      const phoneDisplay = v.callerPhone 
+        ? `<a href="tel:${cleanTel}" class="phone-tag" onclick="event.stopPropagation();">📞 ${v.callerPhone}</a>` 
+        : '';
+
+      const noteDisplay = v.notes ? `📝 ${v.notes}` : `+ Add Note...`;
+
+      const makeModel = [v.make, v.model].filter(Boolean).join(' - ');
+      const vehDesc = makeModel 
+        ? (v.colour ? `${makeModel} (${v.colour})` : makeModel) 
+        : (v.colour || 'Vehicle');
+
+      const towedFormatted = formatTowedDate(v.towedTime);
+      const markedFormatted = v.markedTime ? formatTowedDate(v.markedTime) : '';
+
+      let metaTags = [];
+      if (v.truck) metaTags.push(`Truck: ${v.truck}`);
+      if (v.policelinkRef) metaTags.push(`Ref: ${v.policelinkRef}`);
+
+      let plQueue = [];
+      try { plQueue = JSON.parse(localStorage.getItem('pl_bot_queue') || "[]"); } catch(e) {}
+      const activePlJob = plQueue.find(j => String(j.rego || '').trim().toUpperCase() === String(v.rego || '').trim().toUpperCase());
+
+      const hasFolder = Boolean(v.folderUrl);
+      const isPlManual = v.policelinkRef === 'FAILED_MANUAL';
+      const isPlDone = Boolean(v.policelinkRef) && v.policelinkRef !== 'FAILED_1' && !isPlManual;
+      const isPlWorking = !isPlDone && !isPlManual && Boolean(activePlJob) && (activePlJob.inFlightAt > 0);
+      const isPlQueued = !isPlDone && !isPlManual && Boolean(activePlJob) && (!activePlJob.inFlightAt || activePlJob.inFlightAt === 0);
+      
+      const plLabel = isPlManual
+        ? `✖ Submit PL Manually`
+        : (isPlDone ? `✔ PL: ${v.policelinkRef}` : (isPlWorking ? `⏳ BOT WORKING (15s)...` : (isPlQueued ? `⏳ PL: QUEUED — TAP TO SYNC` : `🚔 POLICELINK`)));
+      const plClass = isPlManual
+        ? `btn-pl pl-manual`
+        : (isPlDone ? `btn-pl pl-done` : `btn-pl`);
+      
+      let plInlineStyle = (!hasFolder ? `style="grid-column: span 2;"` : ``);
+      if (isPlWorking) {
+          plInlineStyle = `style="${!hasFolder ? 'grid-column: span 2;' : ''} background:#ffab00; color:#000; pointer-events:none;"`;
+      } else if (isPlQueued) {
+          plInlineStyle = `style="${!hasFolder ? 'grid-column: span 2;' : ''} background:#2a2212; border: 2px solid #ffab00; color:#ffab00;"`;
+      }
+
+      card.innerHTML = `
+        <div class="card-row-top" onclick="openEditModalByIndex(${idx})">
+          <div class="card-row-left">
+            <span class="rego-text">${v.rego}</span>
+            <span class="prop-text">${v.property || 'GENERAL'}</span>
+          </div>
+          <a href="release.html?rego=${encodeURIComponent(v.rego)}&mode=onsite" class="btn-onsite-pill" onclick="event.stopPropagation();">ON-SITE REL</a>
+        </div>
+
+        <div class="card-body" onclick="openEditModalByIndex(${idx})">
+          <div class="thumb-wrap">${thumbContent}</div>
+          <div class="details-wrap">
+            <div class="veh-line">${vehDesc}</div>
+            ${markedFormatted ? `<div class="towed-line">Marked: ${markedFormatted}</div>` : ''}
+            <div class="towed-line">Towed: ${towedFormatted}</div>
+            ${metaTags.length > 0 ? `<div class="meta-sub-line">${metaTags.map(m => `<span>• ${m}</span>`).join('')}</div>` : ''}
+            ${phoneDisplay ? `<div>${phoneDisplay}</div>` : ''}
+          </div>
+        </div>
+
+        <div class="notes-box" onclick="event.stopPropagation(); openNotesModalByIndex(${idx})">
+          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${noteDisplay}</span>
+          <span style="font-size:10px; color:#888;">NOTE ✎</span>
+        </div>
+
+        <div class="action-row">
+          ${hasFolder ? `<a href="${v.folderUrl}" target="_blank" class="btn-action btn-folder" onclick="event.stopPropagation();">📁 FOLDER</a>` : ''}
+          <button type="button" class="btn-action ${plClass}" ${plInlineStyle} ${(isPlDone || isPlWorking) ? 'disabled' : ''} onclick="event.stopPropagation(); launchPolicelinkFlow(${idx})">${plLabel}</button>
+          <button class="btn-action btn-sms" onclick="event.stopPropagation(); openSmsModalByIndex(${idx})">💬 SMS</button>
+          <a href="release.html?rego=${encodeURIComponent(v.rego)}" class="btn-action btn-rel" onclick="event.stopPropagation();">RELEASE ➔</a>
+        </div>
+      `;
+      return card;
+    }
+
     function renderCards(vehicles) {
       const list = document.getElementById('cardList');
       list.innerHTML = '';
@@ -460,99 +625,63 @@
         return;
       }
 
-      vehicles.forEach((v, idx) => {
-        const card = document.createElement('div');
-        card.className = 'yard-card';
-
-        const driveId = (v.imageUrl && v.imageUrl.match(/[-\w]{25,}/)) ? v.imageUrl.match(/[-\w]{25,}/)[0] : '';
-        const thumbContent = driveId 
-          ? `<img src="https://lh3.googleusercontent.com/d/${driveId}" 
-                  class="thumb-img" 
-                  loading="lazy" 
-                  onerror="if (!this.dataset.tried) { this.dataset.tried=1; this.src='https://drive.google.com/thumbnail?id=${driveId}&sz=w300'; } else { this.parentElement.innerHTML='<div class=\\\'no-img\\\'>NO PHOTO</div>'; }" 
-                  onclick="event.stopPropagation(); showLightbox('https://lh3.googleusercontent.com/d/${driveId}')">`
-          : `<div class="no-img">NO PHOTO</div>`;
-
-        const cleanTel = v.callerPhone ? String(v.callerPhone).replace(/[^\d+]/g, '') : '';
-        const phoneDisplay = v.callerPhone 
-          ? `<a href="tel:${cleanTel}" class="phone-tag" onclick="event.stopPropagation();">📞 ${v.callerPhone}</a>` 
-          : '';
-
-        const noteDisplay = v.notes ? `📝 ${v.notes}` : `+ Add Note...`;
-
-        const makeModel = [v.make, v.model].filter(Boolean).join(' - ');
-        const vehDesc = makeModel 
-          ? (v.colour ? `${makeModel} (${v.colour})` : makeModel) 
-          : (v.colour || 'Vehicle');
-
-        const towedFormatted = formatTowedDate(v.towedTime);
-        const markedFormatted = v.markedTime ? formatTowedDate(v.markedTime) : '';
-
-        let metaTags = [];
-        if (v.truck) metaTags.push(`Truck: ${v.truck}`);
-        if (v.policelinkRef) metaTags.push(`Ref: ${v.policelinkRef}`);
-
-        let plQueue = [];
-        try { plQueue = JSON.parse(localStorage.getItem('pl_bot_queue') || "[]"); } catch(e) {}
-        const activePlJob = plQueue.find(j => String(j.rego || '').trim().toUpperCase() === String(v.rego || '').trim().toUpperCase());
-
-        const hasFolder = Boolean(v.folderUrl);
-        const isPlManual = v.policelinkRef === 'FAILED_MANUAL';
-        const isPlDone = Boolean(v.policelinkRef) && v.policelinkRef !== 'FAILED_1' && !isPlManual;
-        const isPlWorking = !isPlDone && !isPlManual && Boolean(activePlJob) && (activePlJob.inFlightAt > 0);
-        const isPlQueued = !isPlDone && !isPlManual && Boolean(activePlJob) && (!activePlJob.inFlightAt || activePlJob.inFlightAt === 0);
-        
-        const plLabel = isPlManual
-          ? `✖ Submit PL Manually`
-          : (isPlDone ? `✔ PL: ${v.policelinkRef}` : (isPlWorking ? `⏳ BOT WORKING (15s)...` : (isPlQueued ? `⏳ PL: QUEUED — TAP TO SYNC` : `🚔 POLICELINK`)));
-        const plClass = isPlManual
-          ? `btn-pl pl-manual`
-          : (isPlDone ? `btn-pl pl-done` : `btn-pl`);
-        
-        let plInlineStyle = (!hasFolder ? `style="grid-column: span 2;"` : ``);
-        if (isPlWorking) {
-            plInlineStyle = `style="${!hasFolder ? 'grid-column: span 2;' : ''} background:#ffab00; color:#000; pointer-events:none;"`;
-        } else if (isPlQueued) {
-            plInlineStyle = `style="${!hasFolder ? 'grid-column: span 2;' : ''} background:#2a2212; border: 2px solid #ffab00; color:#ffab00;"`;
+      // Focused Full Vehicle Card View when opened from a 72h+ hyperlinked button
+      if (focusedLongTermRego) {
+        const fIdx = vehicles.findIndex(v => String(v.rego || '').trim().toUpperCase() === focusedLongTermRego);
+        if (fIdx !== -1) {
+          const backBtn = document.createElement('button');
+          backBtn.type = 'button';
+          backBtn.className = 'btn-back-yard';
+          backBtn.innerText = '← BACK TO YARD LIST';
+          backBtn.onclick = closeLongTermVehicleCard;
+          list.appendChild(backBtn);
+          list.appendChild(createYardCardElement(vehicles[fIdx], fIdx));
+          return;
+        } else {
+          focusedLongTermRego = null;
         }
+      }
 
-        card.innerHTML = `
-          <div class="card-row-top" onclick="openEditModalByIndex(${idx})">
-            <div class="card-row-left">
-              <span class="rego-text">${v.rego}</span>
-              <span class="prop-text">${v.property || 'GENERAL'}</span>
-            </div>
-            <a href="release.html?rego=${encodeURIComponent(v.rego)}&mode=onsite" class="btn-onsite-pill" onclick="event.stopPropagation();">ON-SITE REL</a>
-          </div>
+      const recentEntries = [];
+      const longTermEntries = [];
 
-          <div class="card-body" onclick="openEditModalByIndex(${idx})">
-            <div class="thumb-wrap">${thumbContent}</div>
-            <div class="details-wrap">
-              <div class="veh-line">${vehDesc}</div>
-              ${markedFormatted ? `<div class="towed-line">Marked: ${markedFormatted}</div>` : ''}
-              <div class="towed-line">Towed: ${towedFormatted}</div>
-              ${metaTags.length > 0 ? `<div class="meta-sub-line">${metaTags.map(m => `<span>• ${m}</span>`).join('')}</div>` : ''}
-              ${phoneDisplay ? `<div>${phoneDisplay}</div>` : ''}
-            </div>
-          </div>
-
-          <div class="notes-box" onclick="event.stopPropagation(); openNotesModalByIndex(${idx})">
-            <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${noteDisplay}</span>
-            <span style="font-size:10px; color:#888;">NOTE ✎</span>
-          </div>
-
-          <div class="action-row">
-            ${hasFolder ? `<a href="${v.folderUrl}" target="_blank" class="btn-action btn-folder" onclick="event.stopPropagation();">📁 FOLDER</a>` : ''}
-            <button type="button" class="btn-action ${plClass}" ${plInlineStyle} ${(isPlDone || isPlWorking) ? 'disabled' : ''} onclick="event.stopPropagation(); launchPolicelinkFlow(${idx})">${plLabel}</button>
-            <button class="btn-action btn-sms" onclick="event.stopPropagation(); openSmsModalByIndex(${idx})">💬 SMS</button>
-            <a href="release.html?rego=${encodeURIComponent(v.rego)}" class="btn-action btn-rel" onclick="event.stopPropagation();">RELEASE ➔</a>
-          </div>
-        `;
-        list.appendChild(card);
+      vehicles.forEach((v, idx) => {
+        if (isVehicleOver72Hours(v)) {
+          longTermEntries.push({ v, idx });
+        } else {
+          recentEntries.push({ v, idx });
+        }
       });
+
+      recentEntries.forEach(({ v, idx }) => {
+        list.appendChild(createYardCardElement(v, idx));
+      });
+
+      if (longTermEntries.length > 0) {
+        const ltTile = document.createElement('div');
+        ltTile.className = 'longterm-tile';
+
+        const linksHtml = longTermEntries.map(({ v }) => {
+          const mainParts = [v.rego, v.make, v.model].map(s => String(s || '').trim()).filter(Boolean);
+          const colPart = String(v.colour || '').trim();
+          const label = mainParts.join(' - ') + (colPart ? ` (${colPart})` : '');
+          const safeRego = String(v.rego || '').replace(/'/g, "\'");
+          return `<a href="yard.html?rego=${encodeURIComponent(v.rego)}" class="longterm-link-btn" onclick="event.preventDefault(); openLongTermVehicleCard('${safeRego}')"><span>${label}</span><span style="text-decoration:none; color:#ffab00;">➔</span></a>`;
+        }).join('');
+
+        ltTile.innerHTML = `
+          <div class="longterm-hdr">
+            <span>72H+ IN YARD (${longTermEntries.length})</span>
+            <span style="font-size:11px; color:#aaa;">TAP TO OPEN CARD</span>
+          </div>
+          <div class="longterm-list">${linksHtml}</div>
+        `;
+        list.appendChild(ltTile);
+      }
     }
 
     function filterYardCards() {
+      focusedLongTermRego = null;
       const q = document.getElementById('searchInput').value.trim().toUpperCase();
       displayedInventory = yardInventory.filter(v => 
         (v.rego && v.rego.toUpperCase().includes(q)) || 
@@ -686,8 +815,7 @@
       return;
     }
 
-    const cardElements = document.querySelectorAll('.yard-card');
-    const targetCard = cardElements[idx];
+    const targetCard = document.querySelector(`.yard-card[data-idx="${idx}"]`);
     const btnElement = targetCard ? targetCard.querySelector('.btn-pl') : null;
     
     if (btnElement) {
@@ -974,6 +1102,9 @@
             selectedVehicle.rego = newRego;
             selectedVehicle.property = newProperty;
             selectedVehicle.towedTime = newTowedTime;
+            selectedVehicle.rawTowedDate = newTowedTime;
+            delete selectedVehicle.towedTimestampMs;
+            if (focusedLongTermRego) focusedLongTermRego = newRego;
             selectedVehicle.make = newMake;
             selectedVehicle.model = newModel;
             selectedVehicle.colour = newColour;

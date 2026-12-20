@@ -66,8 +66,12 @@
         .arch-rego { font-family: monospace; font-size: 22px; font-weight: 900; color: #fff; }
         .arch-prop { font-size: 12px; font-weight: 900; color: #ffab00; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .arch-meta { font-size: 11px; color: #aaa; font-weight: 700; }
-        .arch-folder-pill { background: #00b0ff; color: #000; font-size: 11px; font-weight: 900; padding: 8px 12px; border-radius: 8px; text-transform: uppercase; white-space: nowrap; flex-shrink: 0; }
+        .arch-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+        .arch-folder-pill { background: #00b0ff; color: #000; font-size: 11px; font-weight: 900; padding: 8px 12px; border-radius: 8px; text-transform: uppercase; white-space: nowrap; flex-shrink: 0; text-decoration: none; display: inline-flex; align-items: center; }
         .arch-folder-pill.no-folder { background: #333; color: #777; }
+        .arch-undo-pill { background: #2a2212; border: 1.5px solid #ffab00; color: #ffab00; font-size: 11px; font-weight: 900; padding: 7px 10px; border-radius: 8px; text-transform: uppercase; white-space: nowrap; flex-shrink: 0; cursor: pointer; }
+        .arch-undo-pill:active { transform: scale(0.95); background: #ffab00; color: #000; }
+        .arch-undo-pill:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
         .btn-action-primary { height: 44px; padding: 0 16px; background: #00e676; color: #000; border: none; border-radius: 10px; font-weight: 900; font-size: 12px; cursor: pointer; text-transform: uppercase; white-space: nowrap; }
         
         .list-container { width: 100%; max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; flex: 1; overflow-y: auto; padding-bottom: 20px; }
@@ -1265,10 +1269,14 @@
             const mm = [item.make, item.model].filter(Boolean).join(' ');
             const desc = mm ? (item.colour ? `${mm} (${item.colour})` : mm) : (item.colour || '');
             const subLine = [desc, item.releasedTime ? `REL: ${item.releasedTime}` : ''].filter(Boolean).join(' • ');
+            const safeRego = String(item.rego || '').replace(/'/g, "\'");
+            const safeProp = String(item.property || 'GENERAL').replace(/'/g, "\'");
+            const safeInv  = String(item.invoiceNum || '').replace(/'/g, "\'");
+            const safeFolder = String(item.folderUrl || '').replace(/'/g, "\'");
 
             if (item.folderUrl) {
                 return `
-                    <a href="${item.folderUrl}" target="_blank" rel="noopener noreferrer" class="arch-card">
+                    <div class="arch-card" onclick="window.open('${safeFolder}', '_blank', 'noopener,noreferrer')">
                         <div class="arch-info">
                             <div class="arch-top">
                                 <span class="arch-rego">${item.rego}</span>
@@ -1276,12 +1284,15 @@
                             </div>
                             ${subLine ? `<div class="arch-meta">${subLine}</div>` : ''}
                         </div>
-                        <span class="arch-folder-pill">📁 FOLDER ➔</span>
-                    </a>
+                        <div class="arch-actions">
+                            <button type="button" class="arch-undo-pill" onclick="event.stopPropagation(); undoReleaseFromArchive(${item.rowIdx}, '${safeRego}', '${safeProp}', '${safeInv}', this)">↺ UNDO</button>
+                            <a href="${item.folderUrl}" target="_blank" rel="noopener noreferrer" class="arch-folder-pill" onclick="event.stopPropagation();">📁 FOLDER ➔</a>
+                        </div>
+                    </div>
                 `;
             } else {
                 return `
-                    <div class="arch-card" style="opacity:0.6; cursor:default;">
+                    <div class="arch-card" style="cursor:default;">
                         <div class="arch-info">
                             <div class="arch-top">
                                 <span class="arch-rego">${item.rego}</span>
@@ -1289,11 +1300,68 @@
                             </div>
                             ${subLine ? `<div class="arch-meta">${subLine}</div>` : ''}
                         </div>
-                        <span class="arch-folder-pill no-folder">NO FOLDER</span>
+                        <div class="arch-actions">
+                            <button type="button" class="arch-undo-pill" onclick="event.stopPropagation(); undoReleaseFromArchive(${item.rowIdx}, '${safeRego}', '${safeProp}', '${safeInv}', this)">↺ UNDO</button>
+                            <span class="arch-folder-pill no-folder">NO FOLDER</span>
+                        </div>
                     </div>
                 `;
             }
         }).join('');
+    }
+
+    async function undoReleaseFromArchive(rowIdx, rego, prop, invoiceNum, btnEl) {
+        const confirmMsg = `UNDO RELEASE for ${rego} (${prop})?\n\nThis will reverse the release, move the vehicle photos back to Yard_Logs, trash the mistaken release invoice/ID files, and restore the vehicle card to the YARD app.`;
+        if (!confirm(confirmMsg)) return;
+
+        if (btnEl) {
+            btnEl.disabled = true;
+            btnEl.innerText = "⏳ UNDOING...";
+        }
+
+        try {
+            const res = await fetch(GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({
+                    action: 'undo_release',
+                    rowIdx: rowIdx,
+                    rego: rego,
+                    invoiceNum: invoiceNum
+                })
+            });
+            const result = await res.json();
+
+            if (result && result.status === "SUCCESS") {
+                // Clear local released_blacklist so YARD app displays the restored card immediately
+                try {
+                    const bl = JSON.parse(localStorage.getItem('released_blacklist') || "{}");
+                    delete bl[rego];
+                    delete bl[String(rego || '').toUpperCase()];
+                    localStorage.setItem('released_blacklist', JSON.stringify(bl));
+                } catch (e) {}
+
+                archiveCache = archiveCache.filter(a => !(a.rowIdx === rowIdx && String(a.rego).toUpperCase() === String(rego).toUpperCase()));
+                localStorage.setItem('cached_release_archive', JSON.stringify(archiveCache));
+                document.getElementById('lblArchCount').innerText = archiveCache.length;
+                filterArchiveList();
+
+                alert(`✔ ${rego} restored to Holding Yard.\n\nVehicle card and Drive photos are back in YARD ready to be released to the rightful owner.`);
+                loadReleaseArchive();
+            } else {
+                alert("⚠️ Could not undo release: " + ((result && result.message) || "Server error"));
+                if (btnEl) {
+                    btnEl.disabled = false;
+                    btnEl.innerText = "↺ UNDO";
+                }
+            }
+        } catch (err) {
+            alert("⚠️ Network error while reversing release. Please check connection and retry.");
+            if (btnEl) {
+                btnEl.disabled = false;
+                btnEl.innerText = "↺ UNDO";
+            }
+        }
     }
 </script>
 </body>
